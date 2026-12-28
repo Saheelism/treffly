@@ -27,6 +27,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm test
       # The timetable is downloaded at most once per week and kept in the free Actions cache,
       # so frequent code updates do not put load on MVV's server.
       - name: Week number

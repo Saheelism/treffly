@@ -4,11 +4,25 @@
 
 Add where everyone starts. Treffly compares public transport travel times for the whole group and suggests stations where nobody travels much longer than the others, plus cafés, bars and places to eat nearby.
 
+**Live app: [saheelism.github.io/treffly](https://saheelism.github.io/treffly/)**
+
 ## How it works
 
-- A GitHub Action downloads the MVV timetable (GTFS) every week and computes station-to-station travel times for a weekday evening and a weekend afternoon (median over departures every 10 minutes, so typical waiting time is included).
-- The website is static. All the matching runs in the browser: no server, no accounts, no cookies, no tracking.
-- Fairness rule: nobody travels longer than the chosen limit (default 45 min); among the options, Treffly prefers the shortest longest trip and keeps trips as equal as possible (`score = longest + 0.5 × (longest − shortest)`).
+1. **Timetable to network.** A GitHub Action reads the MVV timetable (GTFS) every week and builds the network for Munich: about 315 rail, U-Bahn, S-Bahn and tram stations as meeting points, and about 1,750 bus stops as extra starting points.
+2. **Travel times.** A connection scan finds the earliest arrival between all stations, with a 2-minute transfer time and walks of up to 600 m between stops. It runs for departures every 10 minutes and keeps the median, so typical waiting time is included. This is done for 15 time slots (Mon–Fri, Saturday, Sunday × morning to night).
+3. **Fairness.** Nobody travels longer than the chosen limit (default 45 min). Among the stations that pass, the lowest score wins: `longest + 0.5 × (longest − shortest) + 0.01 × total`. The three suggestions are at least 900 m apart.
+4. **In the browser.** The site is static. All matching runs on the visitor's device: no server, no accounts, no cookies, no tracking. It also works offline.
+
+## Checks
+
+- Every build compares known trips with expected times (for example Studentenstadt to Marienplatz, about 12 min) and stops the deploy if the data looks wrong (`pipeline/check.mjs`).
+- `npm test` covers the ranking, the share links and the timetable pipeline, using a small made-up feed.
+
+## Limits
+
+- Times come from the planned timetable, not live data, so delays are not included.
+- One typical date stands for each day type.
+- Walking uses straight-line distance × a detour factor, not real footpaths.
 
 ## Data and licences
 
@@ -23,6 +37,7 @@ Treffly is an independent, non-commercial project and is not affiliated with MVV
 
 ```bash
 npm ci
+npm test
 # build data from an unzipped GTFS feed
 node pipeline/build.mjs path/to/gtfs public/data
 node pipeline/venues.mjs public/data

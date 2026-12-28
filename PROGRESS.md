@@ -2,6 +2,16 @@
 
 Newest first. Each nightly run adds one entry: date, what changed, what to do next, anything blocked.
 
+## 2026-12-28 (fixes, Saheel's request)
+
+- Blank page: without WebGL2, MapLibre throws and nothing was drawn. The app now runs without the map and says so.
+- If the background map can't load (service down, offline, 15 s timeout), a plain background is used and pins and routes still show.
+- Share links: names with a comma, "%" or "~" broke the link. New `src/share.ts`; old links still work.
+- Removing and adding people no longer gives two people the same colour or default name. The chosen station stays selected when the limit or time changes. Tapping times quickly or while offline no longer mixes data.
+- Weekly build failed on 7 Dec: before the timetable change the feed had most city buses only until 12 Dec, and only coming Sundays were considered. The pipeline now compares trips per operator and uses the last complete day if one is missing.
+- First tests (`npm test`), run in every build before the data step. README rewritten.
+- Next: backlog item 5 (link previews / Open Graph image).
+
 ## 2026-11-28 (nightly: installable app, works offline)
 
 - Treffly can now be installed to the home screen (Android/Chrome/Edge show an "Install app" link in the footer; on iPhone it is Share › Add to Home Screen) and works offline.

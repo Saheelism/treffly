@@ -142,16 +142,16 @@ for (const c of cal) { if (c.start_date < feedStart) feedStart = c.start_date; i
 for (const c of calDates) { if (c.date < feedStart) feedStart = c.date; if (c.date > feedEnd) feedEnd = c.date; }
 const ymd = (d) => d.toISOString().slice(0, 10).replace(/-/g, '');
 const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-function pickDate(dow) {
-  // first matching weekday from max(today, feed start), skipping German public holidays roughly by service count check later
-  const startStr = ymd(new Date()) > feedStart ? ymd(new Date()) : feedStart;
-  const d = new Date(Date.UTC(+startStr.slice(0, 4), +startStr.slice(4, 6) - 1, +startStr.slice(6, 8)));
-  const out = [];
-  for (let i = 0; i < 60 && out.length < 4; i++) {
-    const dd = new Date(d.getTime() + i * 86400000);
-    if (dd.getUTCDay() === dow && ymd(dd) <= feedEnd) out.push(ymd(dd));
+// Candidate dates for a weekday: the next four and the last two that the feed covers.
+function pickDates(dow) {
+  const now = Date.parse(new Date().toISOString().slice(0, 10));
+  const next = [], past = [];
+  for (let i = -14; i < 60; i++) {
+    const dd = new Date(now + i * 86400000);
+    if (dd.getUTCDay() !== dow || ymd(dd) < feedStart || ymd(dd) > feedEnd) continue;
+    if (i < 0) past.push(ymd(dd)); else if (next.length < 4) next.push(ymd(dd));
   }
-  return out;
+  return { next, past };
 }
 function activeServices(date) {
   const dow = dayNames[new Date(Date.UTC(+date.slice(0, 4), +date.slice(4, 6) - 1, +date.slice(6, 8))).getUTCDay()];
@@ -163,10 +163,12 @@ function activeServices(date) {
 
 console.log('Reading routes and trips');
 const routeMode = new Map();
+const routeAgency = new Map();
 const routeInfo = new Map(); // route_id -> {name, mode, color}
 await readCsv('routes.txt', (r) => {
   const mode = modeOf(r.route_type);
   routeMode.set(r.route_id, mode);
+  routeAgency.set(r.route_id, r.agency_id || '');
   const name = (r.route_short_name || r.route_long_name || '').trim();
   routeInfo.set(r.route_id, { name, mode, color: r.route_color ? '#' + r.route_color.replace('#', '') : '' });
 });
@@ -188,18 +190,26 @@ function routeNum(id) {
 const trips = new Map();
 await readCsv('trips.txt', (r) => trips.set(r.trip_id, { route: r.route_id, service: r.service_id }));
 
-// choose the date per slot with the most active trips among candidates (avoids holidays)
+// choose the date per slot with the most active trips among candidates (avoids holidays and gaps in the feed)
 const dateForDow = new Map();
 const slotDates = SLOTS.map((s) => {
   if (dateForDow.has(s.dow)) { const d = dateForDow.get(s.dow); return { ...s, date: d.date, services: d.services }; }
-  const cands = pickDate(s.dow);
-  let best = null, bestN = -1;
-  for (const d of cands) {
-    const act = activeServices(d);
+  // trips per operator on a date
+  const count = (date) => {
+    const act = activeServices(date), by = new Map();
     let n = 0;
-    for (const t of trips.values()) if (act.has(t.service)) n++;
-    if (n > bestN) { bestN = n; best = d; }
-  }
+    for (const t of trips.values()) if (act.has(t.service)) { n++; const a = routeAgency.get(t.route); by.set(a, (by.get(a) || 0) + 1); }
+    return { date, n, by };
+  };
+  const top = (ds) => ds.map(count).reduce((a, b) => (b.n > a.n ? b : a), { date: null, n: 0, by: new Map() });
+  const { next, past } = pickDates(s.dow);
+  const ahead = top(next), behind = top(past);
+  // Before a timetable change the feed can lack a whole operator for the weeks ahead (seen on 7 Dec 2026: most city
+  // buses missing from 13 Dec). Then the last complete day of the current timetable is the better picture. Checked per
+  // operator, because the feed covers a large region and the total hides it.
+  const gap = [...behind.by].some(([a, n]) => n > behind.n * 0.03 && (ahead.by.get(a) || 0) < n * 0.5);
+  const best = gap || !ahead.date ? behind.date : ahead.date;
+  if (!best) throw new Error(`The feed has no usable date for ${s.id}`);
   const services = activeServices(best);
   dateForDow.set(s.dow, { date: best, services });
   return { ...s, date: best, services };

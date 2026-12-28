@@ -197,3 +197,8 @@ body.picking .maplibregl-ctrl-top-right { display: none; }
 .times button span { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .times button.on { background: #fff; border-color: var(--ink); color: var(--ink); }
 @media (max-width: 380px) { .times button b { font-size: 11.5px; } }
+
+/* no WebGL: the panel is the whole app */
+body.nomap #map { display: none; }
+body.nomap #panel { left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); }
+@media (max-width: 759px) { body.nomap #panel { top: 0; left: 0; transform: none; width: auto; border-radius: 0; } }

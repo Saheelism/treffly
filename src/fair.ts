@@ -16,7 +16,7 @@ export type Place = { kind: 'station'; idx: number } | { kind: 'stop'; idx: numb
 export interface Feed { hub: Uint16Array; min: Uint8Array; k: number }
 /** One way to reach a station from a start point: walk there, or walk to a bus stop and ride (`stop`, entry `k`). */
 export interface Access { idx: number; min: number; walk: number; stop?: number; k?: number }
-export interface Person { id: number; name: string; place: Place | null; label: string }
+export interface Person { id: number; name: string; place: Place | null; label: string; color: number }
 export interface Result { idx: number; times: number[]; max: number; min: number; spread: number; total: number; score: number; withinCap: boolean }
 
 const ACCESS_M = 1500; // furthest we let someone walk to their first station

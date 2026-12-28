@@ -3,6 +3,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import './style.css';
 import { Planner, type Feed, type Network, type Access, type Person, type Place, type Result, distM } from './fair';
+import { encodeName, parsePeople } from './share';
 import { dict, detectLang, type Lang } from './i18n';
 
 // ---------- state ----------
@@ -47,7 +48,7 @@ function keysOf(i: number, name: string) {
   return k;
 }
 const modeBadges = (modes: string) => [...modes].map((m) => `<span class="mode mode-${m}">${m === 'T' ? 'Tram' : m === 'B' ? 'Bus' : m}</span>`).join('');
-const color = (p: Person) => COLORS[(p.id - 1) % COLORS.length];
+const color = (p: Person) => COLORS[p.color];
 function toast(msg: string) {
   const el = document.getElementById('toast')!;
   el.textContent = msg;
@@ -61,26 +62,50 @@ function placeLatLon(p: Place) {
 }
 function addPerson(name?: string, place: Place | null = null, label = '') {
   if (S.people.length >= MAX_PEOPLE) return null;
-  const p: Person = { id: S.nextId++, name: name || `${t().person} ${S.people.length + 1}`, place, label };
+  // first colour and first "Person N" that nobody in the group has yet (people can be removed and added again)
+  const color = COLORS.findIndex((_, i) => !S.people.some((x) => x.color === i));
+  let n = 1;
+  while (S.people.some((x) => x.name === `${t().person} ${n}`)) n++;
+  const p: Person = { id: S.nextId++, name: name || `${t().person} ${n}`, place, label, color };
   S.people.push(p);
   return p;
 }
 
 // ---------- map ----------
 maplibregl.setWorkerUrl(workerUrl);
-const map = new maplibregl.Map({
-  container: 'map',
-  style: 'https://tiles.openfreemap.org/styles/positron',
-  center: [11.575, 48.137],
-  zoom: 11.3,
-  attributionControl: { compact: true, customAttribution: 'Timetable © MVV (CC BY 4.0)' },
-});
-map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+// Without WebGL2 (old phones, some locked-down browsers) MapLibre throws. The app then runs without a map.
+function createMap() {
+  try {
+    const m = new maplibregl.Map({
+      container: 'map',
+      style: 'https://tiles.openfreemap.org/styles/positron',
+      center: [11.575, 48.137],
+      zoom: 11.3,
+      attributionControl: { compact: true, customAttribution: 'Timetable © MVV (CC BY 4.0)' },
+    });
+    m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+    return m;
+  } catch {
+    document.body.classList.add('nomap');
+    return null;
+  }
+}
+const map = createMap();
 let mapReady = false;
+// If the background map can't be loaded, use a plain one so that pins and routes still appear.
+const PLAIN_STYLE: maplibregl.StyleSpecification = { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#eef0f5' } }] };
+let plain = false;
+function usePlainMap() {
+  if (mapReady || plain) return;
+  plain = true;
+  map?.setStyle(PLAIN_STYLE);
+}
+map?.on('error', usePlainMap);
+setTimeout(usePlainMap, 15000);
 const personMarkers = new Map<number, maplibregl.Marker>();
 let meetMarker: maplibregl.Marker | null = null;
 
-map.once('style.load', () => {
+map?.once('style.load', () => {
   mapReady = true;
   map.addSource('links', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   // walking: dotted line in the person's colour
@@ -91,38 +116,39 @@ map.once('style.load', () => {
   map.addLayer({ id: 'stops', type: 'circle', source: 'links', filter: ['==', ['get', 'k'], 'stop'], paint: { 'circle-radius': 5, 'circle-color': '#ffffff', 'circle-stroke-color': ['get', 'c'], 'circle-stroke-width': 3 } });
   map.addSource('venues', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   map.addLayer({ id: 'venues', type: 'circle', source: 'venues', paint: { 'circle-radius': 6, 'circle-color': '#1f2a44', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
-  map.addLayer({ id: 'venue-labels', type: 'symbol', source: 'venues', minzoom: 14.5, layout: { 'text-field': ['get', 'n'], 'text-size': 12, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-font': ['Noto Sans Regular'] }, paint: { 'text-color': '#1f2a44', 'text-halo-color': '#fff', 'text-halo-width': 1.5 } });
+  // labels need the font files of the background map
+  if (map.getStyle().glyphs) map.addLayer({ id: 'venue-labels', type: 'symbol', source: 'venues', minzoom: 14.5, layout: { 'text-field': ['get', 'n'], 'text-size': 12, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-font': ['Noto Sans Regular'] }, paint: { 'text-color': '#1f2a44', 'text-halo-color': '#fff', 'text-halo-width': 1.5 } });
   map.addSource('stations', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   map.addLayer({ id: 'stations', type: 'circle', source: 'stations', minzoom: 12, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2, 15, 4], 'circle-color': '#9aa4b8' } }, 'walk');
   drawStations();
   drawMap(true);
 });
-map.on('click', (e) => {
+map?.on('click', (e) => {
   if (S.picking == null || !S.planner) return;
   const p = S.people.find((x) => x.id === S.picking);
   stopPicking();
   if (!p) return;
   setPin(p, e.lngLat.lat, e.lngLat.lng);
 });
-map.on('click', 'venues', (e) => {
+map?.on('click', 'venues', (e) => {
   const f = e.features?.[0];
   if (f) new maplibregl.Popup({ offset: 10, closeButton: false }).setLngLat((f.geometry as any).coordinates).setHTML(`<strong>${esc(String(f.properties!.n))}</strong>`).addTo(map);
 });
-map.on('mouseenter', 'venues', () => (map.getCanvas().style.cursor = 'pointer'));
-map.on('mouseleave', 'venues', () => (map.getCanvas().style.cursor = ''));
+map?.on('mouseenter', 'venues', () => (map.getCanvas().style.cursor = 'pointer'));
+map?.on('mouseleave', 'venues', () => (map.getCanvas().style.cursor = ''));
 
 function startPicking(id: number) {
   S.picking = id;
   document.body.classList.add('picking');
   document.getElementById('pickmsg')!.textContent = t().tapHint;
   document.getElementById('pickcancel')!.textContent = t().cancel;
-  setTimeout(() => map.resize(), 280);
+  setTimeout(() => map?.resize(), 280);
 }
 function stopPicking() {
   if (S.picking == null && !document.body.classList.contains('picking')) return;
   S.picking = null;
   document.body.classList.remove('picking');
-  setTimeout(() => { map.resize(); fitView(); }, 280);
+  setTimeout(() => { map?.resize(); fitView(); }, 280);
 }
 function afterPlaceSet() {
   if (!isMobile()) return;
@@ -143,12 +169,12 @@ function setPin(p: Person, lat: number, lon: number) {
 }
 
 function drawStations() {
-  if (!mapReady || !S.net) return;
+  if (!map || !mapReady || !S.net) return;
   (map.getSource('stations') as maplibregl.GeoJSONSource).setData({ type: 'FeatureCollection', features: S.net.stations.map((s) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [s.lon, s.lat] } })) });
 }
 
 function drawMap(fit = false) {
-  if (!mapReady || !S.net) return;
+  if (!map || !mapReady || !S.net) return;
   // people
   const alive = new Set<number>();
   for (const p of S.people) {
@@ -249,6 +275,7 @@ function pathFile(key: string): Leg[][] | null {
 }
 
 function drawRoutes(m: number, feats: any[]) {
+  if (!map) return;
   clearLineBadges();
   for (const p of S.people) {
     if (!p.place) continue;
@@ -298,6 +325,7 @@ function legChips(p: Person, m: number) {
 }
 
 function fitView() {
+  if (!map) return;
   const pts: [number, number][] = [];
   for (const p of S.people) if (p.place) { const { lat, lon } = placeLatLon(p.place); pts.push([lon, lat]); }
   const r = S.results[S.selected];
@@ -319,8 +347,10 @@ function currentVenues(idx: number): Venue[] {
 function compute() {
   const ready = S.people.filter((p) => p.place);
   if (!S.planner || ready.length < 2 || ready.length !== S.people.length) { S.results = []; return; }
+  const before = S.results[S.selected]?.idx;
   S.results = S.planner.rank(ready.map((p) => p.place!), S.cap);
-  if (S.selected >= S.results.length) S.selected = 0;
+  // stay on the chosen station if it is still suggested, otherwise show the best one
+  S.selected = Math.max(0, S.results.findIndex((x) => x.idx === before));
 }
 
 async function loadSlot(id: string) {
@@ -336,7 +366,7 @@ async function loadSlot(id: string) {
     const buf = res?.ok ? await res.arrayBuffer() : null;
     S.feeds.set(id, buf && buf.byteLength === F * K * 3 ? { hub: new Uint16Array(buf, 0, F * K), min: new Uint8Array(buf, F * K * 2, F * K), k: K } : null);
   }
-  S.planner = new Planner(S.net!, S.tts.get(id)!, S.feeds.get(id) || null);
+  if (S.slot === id) S.planner = new Planner(S.net!, S.tts.get(id)!, S.feeds.get(id) || null);
 }
 
 // ---------- share links ----------
@@ -346,7 +376,7 @@ function writeHash() {
     const { lat, lon } = placeLatLon(p.place!);
     // Only a stop is shared: the bus stop someone picked from the list, otherwise the nearest station (never a map pin).
     const s = p.place!.kind === 'stop' ? S.net!.stops![p.place!.idx] : S.net!.stations[S.planner!.nearestStation(lat, lon).idx];
-    return `${encodeURIComponent(p.name)}~${s.lat.toFixed(5)}~${s.lon.toFixed(5)}`;
+    return `${encodeName(p.name)}~${s.lat.toFixed(5)}~${s.lon.toFixed(5)}`;
   });
   const h = `s=${S.slot}&c=${S.cap}${ps.length ? `&p=${ps.join(',')}` : ''}`;
   history.replaceState(null, '', `#${h}`);
@@ -357,15 +387,11 @@ function readHash() {
   const qs = legacy[q.get('s') || ''] || q.get('s');
   if (qs && S.net!.slots.some((s) => s.id === qs)) S.slot = qs;
   if (q.get('c') && CAPS.includes(+q.get('c')!)) S.cap = +q.get('c')!;
-  const p = q.get('p');
-  if (!p) return false;
-  for (const part of p.split(',').slice(0, MAX_PEOPLE)) {
-    const [n, la, lo] = part.split('~');
-    if (!la || !lo) continue;
-    const ns = S.planner!.nearestStation(+la, +lo);
-    const stop = ns.dist > 15 ? nearestStop(+la, +lo) : null;
-    if (stop) addPerson(decodeURIComponent(n || ''), { kind: 'stop', idx: stop.idx }, S.net!.stops![stop.idx].name);
-    else addPerson(decodeURIComponent(n || ''), { kind: 'station', idx: ns.idx }, S.net!.stations[ns.idx].name);
+  for (const { name, lat, lon } of parsePeople(location.hash).slice(0, MAX_PEOPLE)) {
+    const ns = S.planner!.nearestStation(lat, lon);
+    const stop = ns.dist > 15 ? nearestStop(lat, lon) : null;
+    if (stop) addPerson(name, { kind: 'stop', idx: stop.idx }, S.net!.stops![stop.idx].name);
+    else addPerson(name, { kind: 'station', idx: ns.idx }, S.net!.stations[ns.idx].name);
   }
   return S.people.length > 0;
 }
@@ -400,6 +426,7 @@ function render() {
       </div>
     </header>
     <div class="scroll">
+      ${map ? '' : `<p class="warn">${T.noMap}</p>`}
       <section>
         <h2>${T.who}</h2>
         <ul class="people">${S.people.map(personRow).join('')}</ul>
@@ -464,7 +491,7 @@ function pickerHtml(p: Person) {
     <ul class="sug">${suggestions(p.id)}</ul>
     <div class="pick-actions">
       <button data-act="geo" data-id="${p.id}">◎ ${T.myLocation}</button>
-      <button data-act="tap" data-id="${p.id}">⌖ ${T.pickMap}</button>
+      ${map ? `<button data-act="tap" data-id="${p.id}">⌖ ${T.pickMap}</button>` : ''}
       <button class="link" data-act="cancel">${T.cancel}</button>
     </div>
   </div>`;
@@ -575,12 +602,16 @@ panel.addEventListener('click', async (e) => {
       const { d, tm } = slotParts();
       let id = act === 'day' ? `${v}-${tm}` : `${d}-${v}`;
       if (!S.net!.slots.some((x) => x.id === id)) id = S.net!.slots.find((x) => x.id.startsWith(act === 'day' ? v : d))?.id || S.slot;
-      S.slot = id; await loadSlot(id); update(false); return;
+      const old = S.slot;
+      S.slot = id;
+      try { await loadSlot(id); } catch { if (S.slot === id) { S.slot = old; toast(t().loadError); } return; }
+      if (S.slot === id) update(false); // skip if another time was tapped meanwhile
+      return;
     }
     case 'cap': S.cap = +v; update(false); return;
     case 'sel': S.selected = +v; render(); drawMap(true); if (isMobile()) panel.querySelector('.places-h')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); return;
     case 'vtype': S.vtype = v as VType; render(); drawMap(false); return;
-    case 'venue': map.flyTo({ center: [+b.dataset.lon!, +b.dataset.lat!], zoom: 16.5, duration: 800 }); return;
+    case 'venue': map?.flyTo({ center: [+b.dataset.lon!, +b.dataset.lat!], zoom: 16.5, duration: 800 }); return;
     case 'share': await share(); return;
     case 'install': {
       const ev = installPrompt; installPrompt = null; render();

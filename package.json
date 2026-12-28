@@ -1,19 +1,21 @@
 {
   "name": "treffly",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "The fairest place to meet in Munich, by public transport",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "node --experimental-transform-types --no-warnings --test test/*.test.mjs"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "author": "Saheel Khirodkar",
+  "license": "MIT",
   "devDependencies": {
     "typescript": "^7.0.2",
     "vite": "^6.4.6"
   },
   "dependencies": {
     "maplibre-gl": "^6.19.0"
-  }
+  },
+  "private": true,
+  "type": "module"
 }
