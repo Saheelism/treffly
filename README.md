@@ -4,7 +4,11 @@
 
 Add where everyone starts. Treffly compares public transport travel times for the whole group and suggests stations where nobody travels much longer than the others, plus cafés, bars and places to eat nearby.
 
-**Live app: [saheelism.github.io/treffly](https://saheelism.github.io/treffly/)**
+**Live app: [saheelism.github.io/treffly](https://saheelism.github.io/treffly/)** (tap *Show an example with three people* to try it at once)
+
+![Treffly: three routes meet at one station, each about 20 minutes away](public/og-en.png)
+
+English and German, phone and desktop, free, no account. It can be installed as an app and works offline.
 
 ## How it works
 
@@ -16,6 +20,7 @@ Add where everyone starts. Treffly compares public transport travel times for th
 ## Checks
 
 - Every build compares known trips with expected times (for example Studentenstadt to Marienplatz, about 12 min) and stops the deploy if the data looks wrong (`pipeline/check.mjs`).
+- Colours, buttons and labels pass the automatic accessibility check axe (WCAG 2.1 AA) in both languages, on phone and desktop size, before and after a search.
 - `npm test` covers the ranking, the share links and the timetable pipeline, using a small made-up feed.
 
 ## Limits
@@ -31,7 +36,7 @@ Add where everyone starts. Treffly compares public transport travel times for th
 - Map tiles: OpenFreeMap, © OpenMapTiles.
 - Code: MIT.
 
-Treffly is an independent, non-commercial project and is not affiliated with MVV.
+A project by Saheel Khirodkar (M.Sc. Transportation Systems, TU Munich), developed with AI assistance (Claude Code). Independent, non-commercial and not affiliated with MVV.
 
 ## Development
 

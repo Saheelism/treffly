@@ -7,7 +7,10 @@ import { encodeName, parsePeople } from './share';
 import { dict, detectLang, type Lang } from './i18n';
 
 // ---------- state ----------
-const COLORS = ['#ff6b5b', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899'];
+// dark enough for white letters (contrast of at least 4.5 to 1)
+const COLORS = ['#c63d2d', '#2563eb', '#047857', '#9a5b00', '#7c3aed', '#be2a7b'];
+// starting points of the example group: one in the north, one in the west, one in the south
+const EXAMPLE: [string, string][] = [['Anna', 'Studentenstadt'], ['Ben', 'Pasing'], ['Carla', 'Giesing']];
 const MAX_PEOPLE = 6;
 const CAPS = [30, 45, 60];
 type VType = 'cafe' | 'bar' | 'food';
@@ -49,6 +52,11 @@ function keysOf(i: number, name: string) {
 }
 const modeBadges = (modes: string) => [...modes].map((m) => `<span class="mode mode-${m}">${m === 'T' ? 'Tram' : m === 'B' ? 'Bus' : m}</span>`).join('');
 const color = (p: Person) => COLORS[p.color];
+/** White or black letters on a line colour, whichever is easier to read (the U3 orange needs black). */
+function inkOn(hex: string) {
+  const [r, g, b] = [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05) >= 4.5 ? '#fff' : '#111';
+}
 function toast(msg: string) {
   const el = document.getElementById('toast')!;
   el.textContent = msg;
@@ -300,7 +308,7 @@ function drawRoutes(m: number, feats: any[]) {
       const mid = coords[Math.floor(coords.length / 2)];
       const el = document.createElement('div');
       el.className = 'linebadge';
-      el.style.background = lc;
+      el.style.background = lc; el.style.color = inkOn(lc);
       el.textContent = name;
       lineBadges.push(new maplibregl.Marker({ element: el }).setLngLat(mid).addTo(map));
     }
@@ -318,7 +326,7 @@ function legChips(p: Person, m: number) {
     if (leg[0] < 0) { parts.push(`<span class="walkchip">🚶</span>`); continue; }
     const [name, mode, lc] = geo.routes[leg[0]] || ['?', 'B', '#56607a'];
     const label = name || mode;
-    parts.push(`<span class="linechip" style="background:${lc}" title="${esc(geo.nodes[leg[1]][2])} → ${esc(geo.nodes[leg[leg.length - 1]][2])}">${esc(label)}</span>`);
+    parts.push(`<span class="linechip" style="background:${lc};color:${inkOn(lc)}" title="${esc(geo.nodes[leg[1]][2])} → ${esc(geo.nodes[leg[leg.length - 1]][2])}">${esc(label)}</span>`);
   }
   if (!rt.legs.length && acc.walk < 1) return `<span class="muted small">${S.lang === 'de' ? 'schon da' : 'already there'}</span>`;
   return parts.join('<span class="arrow">›</span>');
@@ -422,7 +430,7 @@ function render() {
       <img class="logo" src="${BASE}icons/icon.svg" alt="" />
       <div><h1>Treffly</h1><p class="tag">${T.tagline}</p></div>
       <div class="lang" role="group" aria-label="Language">
-        <button data-act="lang" data-v="en" class="${S.lang === 'en' ? 'on' : ''}">EN</button><button data-act="lang" data-v="de" class="${S.lang === 'de' ? 'on' : ''}">DE</button>
+        <button data-act="lang" data-v="en" class="${S.lang === 'en' ? 'on' : ''}" aria-pressed="${S.lang === 'en'}">EN</button><button data-act="lang" data-v="de" class="${S.lang === 'de' ? 'on' : ''}" aria-pressed="${S.lang === 'de'}">DE</button>
       </div>
     </header>
     <div class="scroll">
@@ -433,13 +441,13 @@ function render() {
         ${S.people.length < MAX_PEOPLE ? `<button class="add" data-act="add"><span>+</span>${T.addPerson}</button>` : ''}
       </section>
       <section class="results">
-        ${!allSet ? `<p class="hint">${S.people.length < 2 ? T.needTwo : T.needPlaces}</p>` : resultsHtml()}
+        ${!allSet ? `<p class="hint">${S.people.length < 2 ? T.needTwo : T.needPlaces}</p>${S.people.some((p) => p.place) ? '' : `<button class="example" data-act="example">${T.example}</button>`}` : resultsHtml()}
       </section>
       <section>
         <h2>${T.when}</h2>
         ${whenHtml()}
         <h3>${T.maxTime}</h3>
-        <div class="seg small">${CAPS.map((c) => `<button data-act="cap" data-v="${c}" class="${S.cap === c ? 'on' : ''}">${c} ${T.min}</button>`).join('')}</div>
+        <div class="seg small">${CAPS.map((c) => `<button data-act="cap" data-v="${c}" class="${S.cap === c ? 'on' : ''}" aria-pressed="${S.cap === c}">${c} ${T.min}</button>`).join('')}</div>
       </section>
       <footer><div class="links"><button class="link" data-act="about">${T.about}</button>${installPrompt ? `<span>·</span><button class="link" data-act="install">${T.install}</button>` : ''}</div><span>Timetable © MVV · Map © OpenStreetMap</span></footer>
     </div>`;
@@ -511,7 +519,7 @@ function resultsHtml() {
     <h2>${T.results}</h2>
     ${over ? `<p class="warn">${T.overCap(S.cap)}</p>` : ''}
     <div class="cards">
-      ${r.map((x, i) => `<button class="card ${i === S.selected ? 'on' : ''}" data-act="sel" data-v="${i}">
+      ${r.map((x, i) => `<button class="card ${i === S.selected ? 'on' : ''}" data-act="sel" data-v="${i}" aria-pressed="${i === S.selected}">
         <div class="ctop"><span class="rank">${i + 1}</span><span class="cname">${esc(st[x.idx].name)}</span><span class="modes">${modeBadges(st[x.idx].modes)}</span></div>
         <div class="bars">${ready.map((p, k) => `<div class="bar"><span class="who" style="background:${color(p)}">${esc((p.name.trim()[0] || '?').toUpperCase())}</span><span class="track"><span style="width:${Math.max(6, (x.times[k] / maxBar) * 100)}%;background:${color(p)}"></span></span><span class="mins">${T.minutes(x.times[k])}</span></div>`).join('')}</div>
         ${i === S.selected ? `<div class="legs">${ready.map((p) => `<div class="legrow"><span class="who" style="background:${color(p)}">${esc((p.name.trim()[0] || '?').toUpperCase())}</span><span class="chips2">${legChips(p, x.idx)}</span></div>`).join('')}</div>` : ''}
@@ -519,7 +527,7 @@ function resultsHtml() {
       </button>`).join('')}
     </div>
     <h2 class="places-h">${T.places} <span class="muted">· ${esc(st[sel.idx].name)}</span></h2>
-    <div class="chips">${(['cafe', 'bar', 'food'] as VType[]).map((v) => `<button data-act="vtype" data-v="${v}" class="${S.vtype === v ? 'on' : ''}">${T[v]}</button>`).join('')}</div>
+    <div class="chips">${(['cafe', 'bar', 'food'] as VType[]).map((v) => `<button data-act="vtype" data-v="${v}" class="${S.vtype === v ? 'on' : ''}" aria-pressed="${S.vtype === v}">${T[v]}</button>`).join('')}</div>
     ${vs.length ? `<ul class="venues">${vs.map((v) => `<li><button data-act="venue" data-lat="${v[2]}" data-lon="${v[3]}"><span class="vn">${esc(v[0])}</span><span class="vd">${v[5] ? `<i>${esc(v[5].split(';')[0].replace(/_/g, ' '))}</i> · ` : ''}${v[4]} m</span></button><a href="https://www.openstreetmap.org/?mlat=${v[2]}&mlon=${v[3]}#map=19/${v[2]}/${v[3]}" target="_blank" rel="noopener" aria-label="${T.openMap}">↗</a></li>`).join('')}</ul>` : `<p class="muted">${S.venues ? T.noPlaces : '…'}</p>`}
     <button class="share" data-act="share">${T.share}</button>`;
 }
@@ -531,8 +539,8 @@ function whenHtml() {
   const T = t();
   const { d, tm } = slotParts();
   const has = (id: string) => S.net!.slots.some((s) => s.id === id);
-  return `<div class="seg">${DAY_IDS.filter((x) => has(`${x}-${tm}`) || TIME_IDS.some((y) => has(`${x}-${y}`))).map((x) => `<button data-act="day" data-v="${x}" class="${d === x ? 'on' : ''}">${T.days[x]}</button>`).join('')}</div>
-    <div class="times">${TIME_IDS.filter((y) => has(`${d}-${y}`)).map((y) => `<button data-act="time" data-v="${y}" class="${tm === y ? 'on' : ''}"><b>${T.times[y]}</b><span>${T.timeHints[y]}</span></button>`).join('')}</div>`;
+  return `<div class="seg">${DAY_IDS.filter((x) => has(`${x}-${tm}`) || TIME_IDS.some((y) => has(`${x}-${y}`))).map((x) => `<button data-act="day" data-v="${x}" class="${d === x ? 'on' : ''}" aria-pressed="${d === x}">${T.days[x]}</button>`).join('')}</div>
+    <div class="times">${TIME_IDS.filter((y) => has(`${d}-${y}`)).map((y) => `<button data-act="time" data-v="${y}" class="${tm === y ? 'on' : ''}" aria-pressed="${tm === y}"><b>${T.times[y]}</b><span>${T.timeHints[y]}</span></button>`).join('')}</div>`;
 }
 /** Slot that fits the current day and time in Munich. */
 function slotForNow(): string {
@@ -582,6 +590,10 @@ panel.addEventListener('click', async (e) => {
   switch (act) {
     case 'lang': S.lang = v as Lang; try { localStorage.setItem('treffly-lang', S.lang); } catch {} S.people.forEach((x) => { if (x.place?.kind === 'pin') { const ns = S.planner!.nearestStation(x.place.lat, x.place.lon); x.label = `${t().near} ${S.net!.stations[ns.idx].name}`; } }); render(); return;
     case 'add': { const np = addPerson(); if (np) { S.editing = np.id; S.query = ''; focusPicker = true; } render(); return; }
+    case 'example':
+      S.people = []; S.editing = null;
+      for (const [name, station] of EXAMPLE) { const idx = S.net!.stations.findIndex((s) => s.name === station); if (idx >= 0) addPerson(name, { kind: 'station', idx }, station); }
+      update(); afterPlaceSet(); return;
     case 'remove': S.people = S.people.filter((x) => x.id !== id); if (S.editing === id) S.editing = null; update(); return;
     case 'edit': S.editing = S.editing === id ? null : id; S.query = ''; focusPicker = S.editing != null; render(); return;
     case 'cancel': S.editing = null; stopPicking(); render(); return;
