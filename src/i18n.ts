@@ -107,5 +107,8 @@ const de: typeof en = {
 export const dict = { en, de };
 export function detectLang(): Lang {
   try { const s = localStorage.getItem('treffly-lang'); if (s === 'en' || s === 'de') return s; } catch {}
+  // Links shared from the German app open via de/ with ?lang=de (only used when the visitor has not chosen a language)
+  const q = new URLSearchParams(location.search).get('lang');
+  if (q === 'en' || q === 'de') return q;
   return navigator.language?.toLowerCase().startsWith('de') ? 'de' : 'en';
 }

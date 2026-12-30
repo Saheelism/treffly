@@ -19,7 +19,10 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin) return; // map tiles etc. go straight to the network
   const rel = url.pathname.slice(new URL(self.registration.scope).pathname.length);
-  if (req.mode === 'navigate') {
+  if (req.mode === 'navigate' && rel.startsWith('de/')) {
+    // de/ only redirects to the app in German (for German link previews); offline, do that here
+    e.respondWith(fetch(req).catch(() => Response.redirect(new URL('./?lang=de', self.registration.scope).href, 302)));
+  } else if (req.mode === 'navigate') {
     // page: network first so updates arrive, cached copy when offline
     e.respondWith(fetch(req).then((res) => { putCopy('./', res); return res; }).catch(() => caches.match('./', { cacheName: CACHE, ignoreVary: true, ignoreSearch: true })));
   } else if (rel.startsWith('assets/') || rel.startsWith('icons/')) {

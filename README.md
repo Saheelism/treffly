@@ -42,4 +42,6 @@ npm test
 node pipeline/build.mjs path/to/gtfs public/data
 node pipeline/venues.mjs public/data
 npx vite
+# redraw the link preview images (needs Playwright and the Inter font)
+node pipeline/og-image.mjs
 ```

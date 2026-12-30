@@ -639,12 +639,18 @@ panel.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { S.editing = null; render(); }
 });
 
+/** The page address without ?lang, plus de/ for German link previews, plus the group. */
+function shareUrl() {
+  const root = location.origin + location.pathname.replace(/[^/]*$/, '');
+  return `${root}${S.lang === 'de' ? 'de/' : ''}${location.hash}`;
+}
+
 async function share() {
   writeHash();
   const r = S.results[S.selected];
   const name = r ? S.net!.stations[r.idx].name : '';
   const text = r ? `${t().shareText} ${name} (${t().everyone(r.max)})` : 'Treffly';
-  const url = location.href;
+  const url = shareUrl();
   if (navigator.share && window.innerWidth < 760) {
     try { await navigator.share({ title: 'Treffly', text, url }); return; } catch { /* cancelled */ }
   }
@@ -672,6 +678,8 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 }
 
 // ---------- boot ----------
+// ?lang=de from a German share link has been read by detectLang; drop it so the address stays clean.
+if (location.search) history.replaceState(null, '', location.pathname + location.hash);
 render();
 (async () => {
   try {

@@ -2,6 +2,16 @@
 
 Newest first. Each nightly run adds one entry: date, what changed, what to do next, anything blocked.
 
+## 2026-12-30 (nightly: link previews)
+
+- Shared links now show a proper preview card in chat apps: Open Graph and Twitter meta tags (title, description, 1200 × 630 image with size and alt text, site name, locale), plus canonical and hreflang links.
+- Two preview images, `public/og-en.png` and `public/og-de.png` (~130 kB each): navy background, logo, headline, three coloured routes meeting at one white point. They are drawn from `pipeline/og-image.mjs` (Playwright + Inter) and committed, so the Actions build needs no browser. Re-run it by hand after a design change.
+- German previews: new `de/index.html` with German meta tags. It forwards to the app with `?lang=de` and keeps the group (`#...`). The share button now links to `.../treffly/de/#...` when the app is in German, otherwise `.../treffly/#...`. A language the visitor chose earlier still wins over `?lang`; the parameter is removed from the address after reading.
+- Service worker: navigations to `de/` are not stored as the app page; offline, `de/` forwards to the cached app in German.
+- Tested with Playwright: an iPhone 13 with an English browser opening a `/de/` share link lands on the app in German with both people and results; sharing from German gives a `/de/` link, from English the plain link. Layout unchanged on desktop and phone.
+- Small thing noticed: the map's attribution box says "Timetable" also in German. Could be translated in a later run.
+- Next: backlog item 6 ("why this spot" line and heat layer).
+
 ## 2026-12-28 (fixes, Saheel's request)
 
 - Blank page: without WebGL2, MapLibre throws and nothing was drawn. The app now runs without the map and says so.
