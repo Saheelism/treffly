@@ -2,6 +2,15 @@
 
 Newest first. Each nightly run adds one entry: date, what changed, what to do next, anything blocked.
 
+## 2026-12-31 (nightly: why this spot, reach layer)
+
+- Each result card now has a short "why" line, comparing the three suggestions: "Shortest longest trip · most even trips · least travel in total" (whichever apply), or for the others "Longest trip only 3 min more than at no. 1". Over the limit it names who would travel too long ("Ben would travel 6 min longer than your limit"). English and German. The fairness rule and ranking are unchanged.
+- Map: a soft green glow (about 700 m) around every station the whole group reaches within the chosen limit; darker green = shorter longest trip. A small legend under the cards says how many stations that is. Updates with the time slot and limit; hidden when no station is within the limit or there is no map.
+- New `Planner.longestTo()` in `src/fair.ts` with a test (8 tests pass).
+- Checked with Playwright on synthetic data (desktop 1280 × 820 and iPhone 13, EN and DE): example group, cards, second card, legend. Actions run green and deployed.
+- Small things noticed: the map attribution says "Timetable" also in German (from the last run); the ✓ in front of an "only N min more" line could be a neutral dot.
+- Next: backlog item 7 (accessibility: keyboard navigation, focus states, ARIA labels, contrast).
+
 ## 2026-12-30 (nightly: link previews)
 
 - Shared links now show a proper preview card in chat apps: Open Graph and Twitter meta tags (title, description, 1200 × 630 image with size and alt text, site name, locale), plus canonical and hreflang links.

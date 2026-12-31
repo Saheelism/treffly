@@ -40,9 +40,8 @@ Treffly finds the fairest place for a group (2 to 6 people) to meet in Munich by
 
 ## Backlog (top = next)
 
-Done: travel-time check (`pipeline/check.mjs`, runs in every build), station names and forgiving search, bus stops as starting points, PWA (installable, works offline), link previews (Open Graph images and meta tags in EN and DE).
+Done: travel-time check (`pipeline/check.mjs`, runs in every build), station names and forgiving search, bus stops as starting points, PWA (installable, works offline), link previews (Open Graph images and meta tags in EN and DE), "why this spot" line and green reach layer on the map.
 
-6. "Why this spot" line on each card and a light heat layer on the map showing where trips stay under the limit.
 7. Accessibility: keyboard navigation for suggestions, focus states, ARIA labels, contrast check.
 8. Performance: lazy-load MapLibre, keep first load under 400 kB gzip where possible.
 10. Show the main line for each person's trip (needs storing the first boarded route in the pipeline).
