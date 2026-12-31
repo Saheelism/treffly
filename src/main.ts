@@ -604,6 +604,7 @@ function aboutHtml() {
     <ul>
       <li>${T.timetable}: ${esc(n.source)}, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. ${S.lang === 'de' ? 'Abgerufen am' : 'Retrieved'} ${esc(n.retrieved)}${n.feedVersion ? `, ${S.lang === 'de' ? 'Version' : 'version'} ${esc(n.feedVersion)}` : ''}. ${slot}</li>
       <li>${S.lang === 'de' ? 'Orte und Karte' : 'Places and map data'}: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, ODbL. ${S.lang === 'de' ? 'Kartendarstellung' : 'Map tiles'}: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>, © <a href="https://openmaptiles.org" target="_blank" rel="noopener">OpenMapTiles</a>.</li>
+      <li>${S.lang === 'de' ? 'Von' : 'Made by'} <a href="https://saheelism.github.io/" target="_blank" rel="noopener">Saheel Khirodkar</a></li>
       <li>${S.lang === 'de' ? 'Quellcode' : 'Source code'}: <a href="https://github.com/Saheelism/treffly" target="_blank" rel="noopener">github.com/Saheelism/treffly</a> (MIT)</li>
     </ul>
     <p class="muted">${S.lang === 'de' ? 'Treffly ist ein unabhängiges, nicht-kommerzielles Projekt und steht in keiner Verbindung zum MVV.' : 'Treffly is an independent, non-commercial project and is not affiliated with MVV.'}</p>
