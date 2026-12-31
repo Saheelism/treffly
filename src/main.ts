@@ -23,6 +23,7 @@ const S = {
   slot: 'weekday-evening',
   cap: 45,
   results: [] as Result[],
+  reach: null as Float64Array | null, // longest trip of the group to every station
   selected: 0,
   vtype: 'cafe' as VType,
   editing: null as number | null, // person whose start point is being chosen
@@ -128,6 +129,14 @@ map?.once('style.load', () => {
   if (map.getStyle().glyphs) map.addLayer({ id: 'venue-labels', type: 'symbol', source: 'venues', minzoom: 14.5, layout: { 'text-field': ['get', 'n'], 'text-size': 12, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-font': ['Noto Sans Regular'] }, paint: { 'text-color': '#1f2a44', 'text-halo-color': '#fff', 'text-halo-width': 1.5 } });
   map.addSource('stations', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   map.addLayer({ id: 'stations', type: 'circle', source: 'stations', minzoom: 12, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2, 15, 4], 'circle-color': '#9aa4b8' } }, 'walk');
+  // soft green glow around every station the whole group reaches within the limit (r = longest trip / limit)
+  map.addSource('reach', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  map.addLayer({ id: 'reach', type: 'circle', source: 'reach', paint: {
+    'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 10, 7, 16, 440], // about 700 m around the station
+    'circle-color': ['interpolate', ['linear'], ['get', 'r'], 0.5, '#0b7a55', 1, '#7ccfa8'],
+    'circle-opacity': 0.3,
+    'circle-blur': 0.75,
+  } }, 'stations');
   drawStations();
   drawMap(true);
 });
@@ -222,7 +231,15 @@ function drawMap(fit = false) {
   // venues
   const vs = r ? currentVenues(r.idx) : [];
   (map.getSource('venues') as maplibregl.GeoJSONSource).setData({ type: 'FeatureCollection', features: vs.map((v) => ({ type: 'Feature', properties: { n: v[0] }, geometry: { type: 'Point', coordinates: [v[3], v[2]] } })) });
+  drawReach();
   if (fit) fitView();
+}
+
+function drawReach() {
+  if (!map || !mapReady || !S.net) return;
+  const st = S.net.stations;
+  const feats = S.results.length && S.reach ? [...S.reach].flatMap((v, i) => (v <= S.cap + 0.49 ? [{ type: 'Feature' as const, properties: { r: v / S.cap }, geometry: { type: 'Point' as const, coordinates: [st[i].lon, st[i].lat] } }] : [])) : [];
+  (map.getSource('reach') as maplibregl.GeoJSONSource).setData({ type: 'FeatureCollection', features: feats });
 }
 
 // ---------- routes (lines each person takes) ----------
@@ -354,9 +371,10 @@ function currentVenues(idx: number): Venue[] {
 // ---------- compute ----------
 function compute() {
   const ready = S.people.filter((p) => p.place);
-  if (!S.planner || ready.length < 2 || ready.length !== S.people.length) { S.results = []; return; }
+  if (!S.planner || ready.length < 2 || ready.length !== S.people.length) { S.results = []; S.reach = null; return; }
   const before = S.results[S.selected]?.idx;
   S.results = S.planner.rank(ready.map((p) => p.place!), S.cap);
+  S.reach = S.planner.longestTo(ready.map((p) => p.place!));
   // stay on the chosen station if it is still suggested, otherwise show the best one
   S.selected = Math.max(0, S.results.findIndex((x) => x.idx === before));
 }
@@ -523,14 +541,34 @@ function resultsHtml() {
         <div class="ctop"><span class="rank">${i + 1}</span><span class="cname">${esc(st[x.idx].name)}</span><span class="modes">${modeBadges(st[x.idx].modes)}</span></div>
         <div class="bars">${ready.map((p, k) => `<div class="bar"><span class="who" style="background:${color(p)}">${esc((p.name.trim()[0] || '?').toUpperCase())}</span><span class="track"><span style="width:${Math.max(6, (x.times[k] / maxBar) * 100)}%;background:${color(p)}"></span></span><span class="mins">${T.minutes(x.times[k])}</span></div>`).join('')}</div>
         ${i === S.selected ? `<div class="legs">${ready.map((p) => `<div class="legrow"><span class="who" style="background:${color(p)}">${esc((p.name.trim()[0] || '?').toUpperCase())}</span><span class="chips2">${legChips(p, x.idx)}</span></div>`).join('')}</div>` : ''}
+        <p class="why${x.withinCap ? "" : " over"}">${esc(whyLine(x, i, ready))}</p>
         <div class="csum">${x.withinCap ? `<b>${T.everyone(x.max)}</b>` : `${T.longest} <b>${T.minutes(x.max)}</b>`} · ${T.gap} ${T.minutes(x.spread)}</div>
       </button>`).join('')}
     </div>
+    ${map && reachCount() ? `<p class="reach"><span class="swatch"></span>${T.reach(reachCount(), S.cap)}</p>` : ''}
     <h2 class="places-h">${T.places} <span class="muted">· ${esc(st[sel.idx].name)}</span></h2>
     <div class="chips">${(['cafe', 'bar', 'food'] as VType[]).map((v) => `<button data-act="vtype" data-v="${v}" class="${S.vtype === v ? 'on' : ''}" aria-pressed="${S.vtype === v}">${T[v]}</button>`).join('')}</div>
     ${vs.length ? `<ul class="venues">${vs.map((v) => `<li><button data-act="venue" data-lat="${v[2]}" data-lon="${v[3]}"><span class="vn">${esc(v[0])}</span><span class="vd">${v[5] ? `<i>${esc(v[5].split(';')[0].replace(/_/g, ' '))}</i> · ` : ''}${v[4]} m</span></button><a href="https://www.openstreetmap.org/?mlat=${v[2]}&mlon=${v[3]}#map=19/${v[2]}/${v[3]}" target="_blank" rel="noopener" aria-label="${T.openMap}">↗</a></li>`).join('')}</ul>` : `<p class="muted">${S.venues ? T.noPlaces : '…'}</p>`}
     <button class="share" data-act="share">${T.share}</button>`;
 }
+
+/** Why a suggestion is on the list, in a few words (compared with the other suggestions). */
+function whyLine(x: Result, i: number, ready: Person[]) {
+  const T = t();
+  const r = S.results;
+  if (!x.withinCap) {
+    const k = x.times.indexOf(x.max);
+    return T.whyOver(ready[k]?.name.trim() || T.person, x.max - S.cap);
+  }
+  const parts: string[] = [];
+  if (r.every((o) => !o.withinCap || x.max <= o.max)) parts.push(T.why.max);
+  if (r.every((o) => !o.withinCap || x.spread <= o.spread)) parts.push(T.why.even);
+  if (r.every((o) => !o.withinCap || x.total <= o.total)) parts.push(T.why.total);
+  if (!parts.length) return i === 0 ? T.whyBalance : T.whyMore(x.max - r[0].max);
+  const s = parts.join(' · ');
+  return s[0].toUpperCase() + s.slice(1);
+}
+const reachCount = () => (S.reach ? [...S.reach].filter((v) => v <= S.cap + 0.49).length : 0);
 
 const DAY_IDS = ['weekday', 'saturday', 'sunday'];
 const TIME_IDS = ['morning', 'midday', 'afternoon', 'evening', 'night'];

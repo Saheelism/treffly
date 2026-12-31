@@ -91,6 +91,16 @@ export class Planner {
     return res;
   }
 
+  /** The longest trip anyone in the group has to every station (Infinity if someone can't get there). */
+  longestTo(places: Place[]): Float64Array {
+    const out = new Float64Array(this.H);
+    for (const p of places) {
+      const t = this.timesFrom(p);
+      for (let m = 0; m < this.H; m++) if (t[m] > out[m]) out[m] = t[m];
+    }
+    return out;
+  }
+
   /**
    * Rank meeting stations.
    * Rule: nobody travels longer than `cap` minutes; among those, prefer the shortest longest trip

@@ -207,3 +207,9 @@ body.nomap #panel { left: 50%; transform: translateX(-50%); width: min(560px, ca
 @media (max-width: 759px) { body.nomap #panel { top: 0; left: 0; transform: none; width: auto; border-radius: 0; } }
 
 @media (prefers-reduced-motion: reduce) { *, .meet span { animation: none !important; transition: none !important; } }
+/* why a suggestion is on the list, and the legend for the green area on the map */
+.why { margin: 8px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--ink2); }
+.why::before { content: '✓ '; color: #0b7a55; font-weight: 700; }
+.reach { display: flex; align-items: flex-start; gap: 8px; margin: 12px 2px 0; font-size: 12.5px; line-height: 1.4; color: var(--ink2); }
+.reach .swatch { flex: none; width: 14px; height: 14px; margin-top: 1px; border-radius: 50%; background: radial-gradient(circle, rgba(11,122,85,.45), rgba(124,207,168,.25)); }
+.why.over::before { content: none; }

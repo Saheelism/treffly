@@ -52,6 +52,11 @@ const en = {
   geoError: 'Location not available. Search a station or tap the map instead.',
   minutes: (n: number) => `${n} min`,
   everyone: (n: number) => `Everyone within ${n} min`,
+  why: { max: 'shortest longest trip', even: 'most even trips', total: 'least travel in total' } as Record<string, string>,
+  whyMore: (n: number) => (n > 0 ? `Longest trip only ${n} min more than at no. 1` : 'Same longest trip as no. 1'),
+  whyBalance: 'Best balance of a short longest trip and even trips',
+  whyOver: (name: string, n: number) => `${name} would travel ${n} min longer than your limit`,
+  reach: (n: number, cap: number) => `Green on the map: ${n} ${n === 1 ? 'station' : 'stations'} everyone reaches within ${cap} min.`,
 };
 const de: typeof en = {
   tagline: 'Der fairste Treffpunkt in München, mit den Öffis.',
@@ -105,6 +110,11 @@ const de: typeof en = {
   geoError: 'Standort nicht verfügbar. Suche eine Haltestelle oder tippe auf die Karte.',
   minutes: (n: number) => `${n} Min.`,
   everyone: (n: number) => `Alle innerhalb von ${n} Min.`,
+  why: { max: 'kürzeste längste Fahrt', even: 'gleichmäßigste Fahrzeiten', total: 'kürzeste Gesamtfahrzeit' },
+  whyMore: (n: number) => (n > 0 ? `Längste Fahrt nur ${n} Min. länger als bei Nr. 1` : 'Gleiche längste Fahrt wie Nr. 1'),
+  whyBalance: 'Beste Mischung aus kurzer längster Fahrt und gleichmäßigen Zeiten',
+  whyOver: (name: string, n: number) => `${name} wäre ${n} Min. länger unterwegs als euer Limit`,
+  reach: (n: number, cap: number) => `Grün auf der Karte: ${n} ${n === 1 ? 'Haltestelle' : 'Haltestellen'}, die alle in ${cap} Min. erreichen.`,
 };
 export const dict = { en, de };
 export function detectLang(): Lang {

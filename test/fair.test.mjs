@@ -43,3 +43,8 @@ test('share links survive being escaped again, and broken ones are ignored', () 
   assert.deepEqual(parsePeople('#p=Anna~abc~11.5,~~,%E0%A4%A'), []);
   assert.deepEqual(parsePeople(''), []);
 });
+
+test('longest trip of the group to every station (for the green area on the map)', () => {
+  const p = planner([[0, 10, 20, 255], [10, 0, 10, 20], [20, 10, 0, 10], [255, 20, 10, 0]]);
+  assert.deepEqual([...p.longestTo([at(0), at(2)])], [20, 10, 20, Infinity]);
+});
