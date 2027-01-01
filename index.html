@@ -32,11 +32,12 @@
     <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin />
   </head>
   <body>
-    <div id="map" role="region" aria-label="Munich and the routes"></div>
     <main id="panel"></main>
+    <div id="map" role="region" aria-label="Map of Munich with the routes"></div>
+    <div id="live" class="sr" aria-live="polite"></div>
     <div id="pickbar" class="pickbar" role="status"><span id="pickmsg"></span><button id="pickcancel"></button></div>
     <div id="toast" role="status"></div>
-    <dialog id="about"></dialog>
+    <dialog id="about" aria-labelledby="about-title"></dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

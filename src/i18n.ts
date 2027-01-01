@@ -57,6 +57,20 @@ const en = {
   whyBalance: 'Best balance of a short longest trip and even trips',
   whyOver: (name: string, n: number) => `${name} would travel ${n} min longer than your limit`,
   reach: (n: number, cap: number) => `Green on the map: ${n} ${n === 1 ? 'station' : 'stations'} everyone reaches within ${cap} min.`,
+  // accessibility: labels for screen readers, announcements
+  langLabel: 'Language',
+  dayLabel: 'Day',
+  timeLabel: 'Time of day',
+  mapLabel: 'Map of Munich with the routes',
+  startOf: (name: string, place: string) => `Starting point of ${name}: ${place}. Change`,
+  searchLabel: (name: string) => `Starting point of ${name}: search a station or bus stop`,
+  sugCount: (n: number) => (n ? `${n} ${n === 1 ? 'match' : 'matches'}. Use the arrow keys to choose.` : 'No matches.'),
+  walk: 'Walk',
+  alreadyThere: 'already there',
+  resultsSaid: (name: string, n: number) => `Fairest spot: ${name}, everyone within ${n} min.`,
+  overSaid: (name: string, n: number) => `No station keeps everyone under the limit. Closest option: ${name}, longest trip ${n} min.`,
+  credit: 'Timetable © MVV · Map © OpenStreetMap',
+  mapCredit: 'Timetable © MVV (CC BY 4.0)',
 };
 const de: typeof en = {
   tagline: 'Der fairste Treffpunkt in München, mit den Öffis.',
@@ -115,6 +129,19 @@ const de: typeof en = {
   whyBalance: 'Beste Mischung aus kurzer längster Fahrt und gleichmäßigen Zeiten',
   whyOver: (name: string, n: number) => `${name} wäre ${n} Min. länger unterwegs als euer Limit`,
   reach: (n: number, cap: number) => `Grün auf der Karte: ${n} ${n === 1 ? 'Haltestelle' : 'Haltestellen'}, die alle in ${cap} Min. erreichen.`,
+  langLabel: 'Sprache',
+  dayLabel: 'Tag',
+  timeLabel: 'Tageszeit',
+  mapLabel: 'Karte von München mit den Verbindungen',
+  startOf: (name: string, place: string) => `Startpunkt von ${name}: ${place}. Ändern`,
+  searchLabel: (name: string) => `Startpunkt von ${name}: Haltestelle suchen`,
+  sugCount: (n: number) => (n ? `${n} Treffer. Mit den Pfeiltasten auswählen.` : 'Keine Treffer.'),
+  walk: 'Fußweg',
+  alreadyThere: 'schon da',
+  resultsSaid: (name: string, n: number) => `Fairster Treffpunkt: ${name}, alle innerhalb von ${n} Min.`,
+  overSaid: (name: string, n: number) => `Keine Haltestelle hält alle unter dem Limit. Beste Alternative: ${name}, längste Fahrt ${n} Min.`,
+  credit: 'Fahrplan © MVV · Karte © OpenStreetMap',
+  mapCredit: 'Fahrplan © MVV (CC BY 4.0)',
 };
 export const dict = { en, de };
 export function detectLang(): Lang {

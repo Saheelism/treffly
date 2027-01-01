@@ -90,7 +90,7 @@ function createMap() {
       style: 'https://tiles.openfreemap.org/styles/positron',
       center: [11.575, 48.137],
       zoom: 11.3,
-      attributionControl: { compact: true, customAttribution: 'Timetable © MVV (CC BY 4.0)' },
+      attributionControl: false,
     });
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     return m;
@@ -100,6 +100,16 @@ function createMap() {
   }
 }
 const map = createMap();
+// The map credit follows the language; it is swapped when the language changes.
+let credit: maplibregl.AttributionControl | null = null;
+function setMapCredit() {
+  if (!map) return;
+  if (credit) map.removeControl(credit);
+  credit = new maplibregl.AttributionControl({ compact: true, customAttribution: t().mapCredit });
+  map.addControl(credit, 'bottom-right');
+  document.getElementById('map')!.setAttribute('aria-label', t().mapLabel);
+}
+setMapCredit();
 let mapReady = false;
 // If the background map can't be loaded, use a plain one so that pins and routes still appear.
 const PLAIN_STYLE: maplibregl.StyleSpecification = { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#eef0f5' } }] };
@@ -171,9 +181,24 @@ function afterPlaceSet() {
   if (!isMobile()) return;
   requestAnimationFrame(() => {
     const target = S.results.length ? panel.querySelector('.results') : panel.querySelector('.people .ploc.empty');
-    target?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    scrollPanelTo(target, 'start');
   });
 }
+
+/** Scroll the panel's list to an element. (scrollIntoView would also shift the whole panel when the list is at its top.) */
+function scrollPanelTo(el: Element | null, where: 'start' | 'center') {
+  const box = panel.querySelector<HTMLElement>('.scroll');
+  if (!el || !box) return;
+  const a = el.getBoundingClientRect(), b = box.getBoundingClientRect();
+  const top = a.top - b.top + box.scrollTop - (where === 'center' ? (b.height - a.height) / 2 : 0);
+  scrollGoal = Math.max(0, top);
+  box.scrollTo({ top: scrollGoal, behavior: 'smooth' });
+  clearTimeout(scrollGoalTimer);
+  scrollGoalTimer = setTimeout(() => (scrollGoal = null), 900);
+}
+/** Where a smooth scroll of the panel is heading; a redraw during it carries on from where it was. */
+let scrollGoal: number | null = null;
+let scrollGoalTimer = 0;
 
 function setPin(p: Person, lat: number, lon: number) {
   const ns = S.planner!.nearestStation(lat, lon);
@@ -335,18 +360,18 @@ function drawRoutes(m: number, feats: any[]) {
 /** Short summary of a person's trip for the result card. */
 function legChips(p: Person, m: number) {
   const rt = routeFor(p, m);
-  if (!rt || !geo) return `<span class="muted small">…</span>`;
+  if (!rt || !geo) return `<span class="muted small" aria-hidden="true">…</span>`;
   const parts: string[] = [];
   const acc = bestAccess(p.place!, m)!;
-  if (acc.walk >= 1) parts.push(`<span class="walkchip" title="${S.lang === 'de' ? 'Fußweg' : 'Walk'}">🚶 ${Math.round(acc.walk)}′</span>`);
+  if (acc.walk >= 1) parts.push(`<span class="walkchip" title="${t().walk}"><span aria-hidden="true">🚶 ${Math.round(acc.walk)}′</span><span class="sr">${t().walk} ${t().minutes(Math.round(acc.walk))}</span></span>`);
   for (const leg of rt.legs) {
-    if (leg[0] < 0) { parts.push(`<span class="walkchip">🚶</span>`); continue; }
+    if (leg[0] < 0) { parts.push(`<span class="walkchip" title="${t().walk}"><span aria-hidden="true">🚶</span><span class="sr">${t().walk}</span></span>`); continue; }
     const [name, mode, lc] = geo.routes[leg[0]] || ['?', 'B', '#56607a'];
     const label = name || mode;
     parts.push(`<span class="linechip" style="background:${lc};color:${inkOn(lc)}" title="${esc(geo.nodes[leg[1]][2])} → ${esc(geo.nodes[leg[leg.length - 1]][2])}">${esc(label)}</span>`);
   }
-  if (!rt.legs.length && acc.walk < 1) return `<span class="muted small">${S.lang === 'de' ? 'schon da' : 'already there'}</span>`;
-  return parts.join('<span class="arrow">›</span>');
+  if (!rt.legs.length && acc.walk < 1) return `<span class="muted small">${t().alreadyThere}</span>`;
+  return parts.join('<span class="arrow" aria-hidden="true">›</span>');
 }
 
 function fitView() {
@@ -434,8 +459,27 @@ const panel = document.getElementById('panel')!;
 let focusPicker = false;
 const isMobile = () => window.innerWidth < 760;
 
+/** Where keyboard focus goes after the next render (set by actions that remove the focused element). */
+let focusAfter: string | null = null;
+/** A selector that finds the same control again after the panel is redrawn. */
+function focusKey(el: Element | null): string | null {
+  if (!(el instanceof HTMLElement) || !panel.contains(el)) return null;
+  if (el.classList.contains('pname')) return `.pname[data-id="${el.dataset.id}"]`;
+  if (el.matches('.picker input')) return '.picker input';
+  if (!el.dataset.act) return null;
+  return ['act', 'v', 'id'].filter((k) => el.dataset[k] !== undefined).map((k) => `[data-${k}="${el.dataset[k]}"]`).join('');
+}
+/** Tell screen readers about a change (results, search matches) without moving focus. */
+function say(msg: string) {
+  const el = document.getElementById('live')!;
+  el.textContent = '';
+  setTimeout(() => (el.textContent = msg), 60);
+}
+
 function render() {
   const T = t();
+  const key = focusAfter || focusKey(document.activeElement);
+  focusAfter = null;
   document.documentElement.lang = S.lang;
   if (!S.net) {
     panel.innerHTML = `<div class="brand"><img class="logo" src="${BASE}icons/icon.svg" alt="" /><div><h1>Treffly</h1><p class="tag">${T.tagline}</p></div></div><p class="muted pad">${S.loadError ? T.loadError : T.loading}</p>`;
@@ -443,11 +487,13 @@ function render() {
   }
   const allSet = S.people.length >= 2 && S.people.every((p) => p.place);
   const r = S.results;
+  // the panel is redrawn as a whole: keep the list where it was scrolled to
+  const scrolled = panel.querySelector('.scroll')?.scrollTop ?? 0;
   panel.innerHTML = `
     <header class="brand">
       <img class="logo" src="${BASE}icons/icon.svg" alt="" />
       <div><h1>Treffly</h1><p class="tag">${T.tagline}</p></div>
-      <div class="lang" role="group" aria-label="Language">
+      <div class="lang" role="group" aria-label="${T.langLabel}">
         <button data-act="lang" data-v="en" class="${S.lang === 'en' ? 'on' : ''}" aria-pressed="${S.lang === 'en'}">EN</button><button data-act="lang" data-v="de" class="${S.lang === 'de' ? 'on' : ''}" aria-pressed="${S.lang === 'de'}">DE</button>
       </div>
     </header>
@@ -465,12 +511,15 @@ function render() {
         <h2>${T.when}</h2>
         ${whenHtml()}
         <h3>${T.maxTime}</h3>
-        <div class="seg small">${CAPS.map((c) => `<button data-act="cap" data-v="${c}" class="${S.cap === c ? 'on' : ''}" aria-pressed="${S.cap === c}">${c} ${T.min}</button>`).join('')}</div>
+        <div class="seg small" role="group" aria-label="${T.maxTime}">${CAPS.map((c) => `<button data-act="cap" data-v="${c}" class="${S.cap === c ? 'on' : ''}" aria-pressed="${S.cap === c}">${c} ${T.min}</button>`).join('')}</div>
       </section>
-      <footer><div class="links"><button class="link" data-act="about">${T.about}</button>${installPrompt ? `<span>·</span><button class="link" data-act="install">${T.install}</button>` : ''}</div><span>Timetable © MVV · Map © OpenStreetMap</span></footer>
+      <footer><div class="links"><button class="link" data-act="about">${T.about}</button>${installPrompt ? `<span>·</span><button class="link" data-act="install">${T.install}</button>` : ''}</div><span>${T.credit}</span></footer>
     </div>`;
+  panel.querySelector('.scroll')!.scrollTop = scrolled;
+  if (scrollGoal !== null) panel.querySelector('.scroll')!.scrollTo({ top: scrollGoal, behavior: 'smooth' });
   const inp = panel.querySelector<HTMLInputElement>('.picker input');
-  if (inp && focusPicker) { focusPicker = false; inp.focus({ preventScroll: true }); inp.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  if (inp && focusPicker) { focusPicker = false; inp.focus({ preventScroll: true }); scrollPanelTo(inp, 'center'); }
+  else if (key) panel.querySelector<HTMLElement>(key)?.focus({ preventScroll: true });
 }
 
 function personRow(p: Person) {
@@ -478,12 +527,12 @@ function personRow(p: Person) {
   const editing = S.editing === p.id;
   return `<li class="person ${editing ? 'editing' : ''}" style="--c:${color(p)}">
     <div class="row">
-      <span class="avatar">${esc((p.name.trim()[0] || '?').toUpperCase())}</span>
+      <span class="avatar" aria-hidden="true">${esc((p.name.trim()[0] || '?').toUpperCase())}</span>
       <div class="pinfo">
         <input class="pname" data-id="${p.id}" value="${esc(p.name)}" aria-label="${T.rename}" maxlength="24" />
-        <button class="ploc ${p.place ? '' : 'empty'}" data-act="edit" data-id="${p.id}">${p.place ? esc(p.label) : T.noLocation}</button>
+        <button class="ploc ${p.place ? '' : 'empty'}" data-act="edit" data-id="${p.id}" aria-expanded="${editing}"${p.place ? ` aria-label="${esc(T.startOf(p.name.trim() || T.person, p.label))}"` : ''}>${p.place ? esc(p.label) : T.noLocation}</button>
       </div>
-      ${S.people.length > 1 ? `<button class="x" data-act="remove" data-id="${p.id}" aria-label="${T.remove}">×</button>` : ''}
+      ${S.people.length > 1 ? `<button class="x" data-act="remove" data-id="${p.id}" aria-label="${T.remove}: ${esc(p.name.trim() || T.person)}">×</button>` : ''}
     </div>
     ${editing ? pickerHtml(p) : ''}
   </li>`;
@@ -513,11 +562,11 @@ function suggestions(pid: number) {
 function pickerHtml(p: Person) {
   const T = t();
   return `<div class="picker">
-    <input type="search" placeholder="${T.searchPh}" value="${esc(S.query)}" data-id="${p.id}" autocomplete="off" enterkeyhint="search" />
-    <ul class="sug">${suggestions(p.id)}</ul>
+    <input type="search" placeholder="${T.searchPh}" value="${esc(S.query)}" data-id="${p.id}" autocomplete="off" enterkeyhint="search" aria-label="${esc(T.searchLabel(p.name.trim() || T.person))}" aria-controls="sug-${p.id}" />
+    <ul class="sug" id="sug-${p.id}">${suggestions(p.id)}</ul>
     <div class="pick-actions">
-      <button data-act="geo" data-id="${p.id}">◎ ${T.myLocation}</button>
-      ${map ? `<button data-act="tap" data-id="${p.id}">⌖ ${T.pickMap}</button>` : ''}
+      <button data-act="geo" data-id="${p.id}"><span aria-hidden="true">◎</span> ${T.myLocation}</button>
+      ${map ? `<button data-act="tap" data-id="${p.id}"><span aria-hidden="true">⌖</span> ${T.pickMap}</button>` : ''}
       <button class="link" data-act="cancel">${T.cancel}</button>
     </div>
   </div>`;
@@ -539,16 +588,16 @@ function resultsHtml() {
     <div class="cards">
       ${r.map((x, i) => `<button class="card ${i === S.selected ? 'on' : ''}" data-act="sel" data-v="${i}" aria-pressed="${i === S.selected}">
         <div class="ctop"><span class="rank">${i + 1}</span><span class="cname">${esc(st[x.idx].name)}</span><span class="modes">${modeBadges(st[x.idx].modes)}</span></div>
-        <div class="bars">${ready.map((p, k) => `<div class="bar"><span class="who" style="background:${color(p)}">${esc((p.name.trim()[0] || '?').toUpperCase())}</span><span class="track"><span style="width:${Math.max(6, (x.times[k] / maxBar) * 100)}%;background:${color(p)}"></span></span><span class="mins">${T.minutes(x.times[k])}</span></div>`).join('')}</div>
-        ${i === S.selected ? `<div class="legs">${ready.map((p) => `<div class="legrow"><span class="who" style="background:${color(p)}">${esc((p.name.trim()[0] || '?').toUpperCase())}</span><span class="chips2">${legChips(p, x.idx)}</span></div>`).join('')}</div>` : ''}
-        <p class="why${x.withinCap ? "" : " over"}">${esc(whyLine(x, i, ready))}</p>
+        <div class="bars">${ready.map((p, k) => `<div class="bar"><span class="who" style="background:${color(p)}" aria-hidden="true">${esc((p.name.trim()[0] || '?').toUpperCase())}</span><span class="sr">${esc(p.name.trim() || T.person)}:</span><span class="track" aria-hidden="true"><span style="width:${Math.max(6, (x.times[k] / maxBar) * 100)}%;background:${color(p)}"></span></span><span class="mins">${T.minutes(x.times[k])}</span></div>`).join('')}</div>
+        ${i === S.selected ? `<div class="legs">${ready.map((p) => `<div class="legrow"><span class="who" style="background:${color(p)}" aria-hidden="true">${esc((p.name.trim()[0] || '?').toUpperCase())}</span><span class="sr">${esc(p.name.trim() || T.person)}:</span><span class="chips2">${legChips(p, x.idx)}</span></div>`).join('')}</div>` : ''}
+        <p class="why${x.withinCap ? (whyBest(x).length ? '' : ' plain') : ' over'}">${esc(whyLine(x, i, ready))}</p>
         <div class="csum">${x.withinCap ? `<b>${T.everyone(x.max)}</b>` : `${T.longest} <b>${T.minutes(x.max)}</b>`} · ${T.gap} ${T.minutes(x.spread)}</div>
       </button>`).join('')}
     </div>
-    ${map && reachCount() ? `<p class="reach"><span class="swatch"></span>${T.reach(reachCount(), S.cap)}</p>` : ''}
+    ${map && reachCount() ? `<p class="reach"><span class="swatch" aria-hidden="true"></span>${T.reach(reachCount(), S.cap)}</p>` : ''}
     <h2 class="places-h">${T.places} <span class="muted">· ${esc(st[sel.idx].name)}</span></h2>
-    <div class="chips">${(['cafe', 'bar', 'food'] as VType[]).map((v) => `<button data-act="vtype" data-v="${v}" class="${S.vtype === v ? 'on' : ''}" aria-pressed="${S.vtype === v}">${T[v]}</button>`).join('')}</div>
-    ${vs.length ? `<ul class="venues">${vs.map((v) => `<li><button data-act="venue" data-lat="${v[2]}" data-lon="${v[3]}"><span class="vn">${esc(v[0])}</span><span class="vd">${v[5] ? `<i>${esc(v[5].split(';')[0].replace(/_/g, ' '))}</i> · ` : ''}${v[4]} m</span></button><a href="https://www.openstreetmap.org/?mlat=${v[2]}&mlon=${v[3]}#map=19/${v[2]}/${v[3]}" target="_blank" rel="noopener" aria-label="${T.openMap}">↗</a></li>`).join('')}</ul>` : `<p class="muted">${S.venues ? T.noPlaces : '…'}</p>`}
+    <div class="chips" role="group" aria-label="${T.places}">${(['cafe', 'bar', 'food'] as VType[]).map((v) => `<button data-act="vtype" data-v="${v}" class="${S.vtype === v ? 'on' : ''}" aria-pressed="${S.vtype === v}">${T[v]}</button>`).join('')}</div>
+    ${vs.length ? `<ul class="venues">${vs.map((v) => `<li><button data-act="venue" data-lat="${v[2]}" data-lon="${v[3]}"><span class="vn">${esc(v[0])}</span><span class="vd">${v[5] ? `<i>${esc(v[5].split(';')[0].replace(/_/g, ' '))}</i> · ` : ''}${v[4]} m</span></button><a href="https://www.openstreetmap.org/?mlat=${v[2]}&mlon=${v[3]}#map=19/${v[2]}/${v[3]}" target="_blank" rel="noopener" aria-label="${T.openMap}: ${esc(v[0])}">↗</a></li>`).join('')}</ul>` : `<p class="muted">${S.venues ? T.noPlaces : '…'}</p>`}
     <button class="share" data-act="share">${T.share}</button>`;
 }
 
@@ -560,13 +609,16 @@ function whyLine(x: Result, i: number, ready: Person[]) {
     const k = x.times.indexOf(x.max);
     return T.whyOver(ready[k]?.name.trim() || T.person, x.max - S.cap);
   }
-  const parts: string[] = [];
-  if (r.every((o) => !o.withinCap || x.max <= o.max)) parts.push(T.why.max);
-  if (r.every((o) => !o.withinCap || x.spread <= o.spread)) parts.push(T.why.even);
-  if (r.every((o) => !o.withinCap || x.total <= o.total)) parts.push(T.why.total);
+  const parts = whyBest(x).map((k) => T.why[k]);
   if (!parts.length) return i === 0 ? T.whyBalance : T.whyMore(x.max - r[0].max);
   const s = parts.join(' · ');
   return s[0].toUpperCase() + s.slice(1);
+}
+/** Where this suggestion is the best of the list: shortest longest trip, most even trips, least travel in total. */
+function whyBest(x: Result) {
+  const r = S.results;
+  const best = (f: (o: Result) => number) => r.every((o) => !o.withinCap || f(x) <= f(o));
+  return (['max', 'even', 'total'] as const).filter((k) => best(k === 'max' ? (o) => o.max : k === 'even' ? (o) => o.spread : (o) => o.total));
 }
 const reachCount = () => (S.reach ? [...S.reach].filter((v) => v <= S.cap + 0.49).length : 0);
 
@@ -577,8 +629,8 @@ function whenHtml() {
   const T = t();
   const { d, tm } = slotParts();
   const has = (id: string) => S.net!.slots.some((s) => s.id === id);
-  return `<div class="seg">${DAY_IDS.filter((x) => has(`${x}-${tm}`) || TIME_IDS.some((y) => has(`${x}-${y}`))).map((x) => `<button data-act="day" data-v="${x}" class="${d === x ? 'on' : ''}" aria-pressed="${d === x}">${T.days[x]}</button>`).join('')}</div>
-    <div class="times">${TIME_IDS.filter((y) => has(`${d}-${y}`)).map((y) => `<button data-act="time" data-v="${y}" class="${tm === y ? 'on' : ''}" aria-pressed="${tm === y}"><b>${T.times[y]}</b><span>${T.timeHints[y]}</span></button>`).join('')}</div>`;
+  return `<div class="seg" role="group" aria-label="${T.dayLabel}">${DAY_IDS.filter((x) => has(`${x}-${tm}`) || TIME_IDS.some((y) => has(`${x}-${y}`))).map((x) => `<button data-act="day" data-v="${x}" class="${d === x ? 'on' : ''}" aria-pressed="${d === x}">${T.days[x]}</button>`).join('')}</div>
+    <div class="times" role="group" aria-label="${T.timeLabel}">${TIME_IDS.filter((y) => has(`${d}-${y}`)).map((y) => `<button data-act="time" data-v="${y}" class="${tm === y ? 'on' : ''}" aria-pressed="${tm === y}"><b>${T.times[y]}</b><span>${T.timeHints[y]}</span></button>`).join('')}</div>`;
 }
 /** Slot that fits the current day and time in Munich. */
 function slotForNow(): string {
@@ -598,7 +650,7 @@ function aboutHtml() {
   const seen = new Set<string>();
   const slot = n.slots.filter((s) => !seen.has(s.day) && seen.add(s.day)).map((s) => `${T.days[s.day]}: ${s.date.slice(6, 8)}.${s.date.slice(4, 6)}.${s.date.slice(0, 4)}`).join(' · ');
   return `<form method="dialog">
-    <h2>${T.aboutTitle}</h2><p>${T.aboutBody}</p>
+    <h2 id="about-title">${T.aboutTitle}</h2><p>${T.aboutBody}</p>
     <h3>${T.privacyTitle}</h3><p>${T.privacyBody}</p>
     <h3>${T.dataTitle}</h3>
     <ul>
@@ -613,8 +665,13 @@ function aboutHtml() {
 }
 
 // ---------- update cycle ----------
+let lastSaid = '';
 function update(fit = true) {
   compute();
+  const r = S.results[0];
+  const msg = r ? (r.withinCap ? t().resultsSaid : t().overSaid)(S.net!.stations[r.idx].name, r.max) : '';
+  if (msg && msg !== lastSaid) say(msg);
+  lastSaid = msg;
   render();
   drawMap(fit);
   writeHash();
@@ -627,20 +684,20 @@ panel.addEventListener('click', async (e) => {
   const act = b.dataset.act!, id = Number(b.dataset.id), v = b.dataset.v!;
   const p = S.people.find((x) => x.id === id);
   switch (act) {
-    case 'lang': S.lang = v as Lang; try { localStorage.setItem('treffly-lang', S.lang); } catch {} S.people.forEach((x) => { if (x.place?.kind === 'pin') { const ns = S.planner!.nearestStation(x.place.lat, x.place.lon); x.label = `${t().near} ${S.net!.stations[ns.idx].name}`; } }); render(); return;
+    case 'lang': S.lang = v as Lang; setMapCredit(); try { localStorage.setItem('treffly-lang', S.lang); } catch {} S.people.forEach((x) => { if (x.place?.kind === 'pin') { const ns = S.planner!.nearestStation(x.place.lat, x.place.lon); x.label = `${t().near} ${S.net!.stations[ns.idx].name}`; } }); render(); return;
     case 'add': { const np = addPerson(); if (np) { S.editing = np.id; S.query = ''; focusPicker = true; } render(); return; }
     case 'example':
-      S.people = []; S.editing = null;
+      S.people = []; S.editing = null; focusAfter = '.card.on';
       for (const [name, station] of EXAMPLE) { const idx = S.net!.stations.findIndex((s) => s.name === station); if (idx >= 0) addPerson(name, { kind: 'station', idx }, station); }
       update(); afterPlaceSet(); return;
-    case 'remove': S.people = S.people.filter((x) => x.id !== id); if (S.editing === id) S.editing = null; update(); return;
+    case 'remove': S.people = S.people.filter((x) => x.id !== id); if (S.editing === id) S.editing = null; focusAfter = '[data-act="add"]'; update(); return; // after a removal there is always room to add someone
     case 'edit': S.editing = S.editing === id ? null : id; S.query = ''; focusPicker = S.editing != null; render(); return;
-    case 'cancel': S.editing = null; stopPicking(); render(); return;
+    case 'cancel': focusAfter = S.editing != null ? `.ploc[data-id="${S.editing}"]` : null; S.editing = null; stopPicking(); render(); return;
     case 'choose': if (p) {
       const i = +v, H = S.net!.stations.length;
       p.place = i < H ? { kind: 'station', idx: i } : { kind: 'stop', idx: i - H };
       p.label = i < H ? S.net!.stations[i].name : S.net!.stops![i - H].name;
-      S.editing = null; S.query = ''; update(); afterPlaceSet();
+      S.editing = null; S.query = ''; focusAfter = `.ploc[data-id="${p.id}"]`; update(); afterPlaceSet();
     } return;
     case 'geo':
       if (!p) return;
@@ -660,7 +717,7 @@ panel.addEventListener('click', async (e) => {
       return;
     }
     case 'cap': S.cap = +v; update(false); return;
-    case 'sel': S.selected = +v; render(); drawMap(true); if (isMobile()) panel.querySelector('.places-h')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); return;
+    case 'sel': S.selected = +v; render(); drawMap(true); if (isMobile()) scrollPanelTo(panel.querySelector('.places-h'), 'start'); return;
     case 'vtype': S.vtype = v as VType; render(); drawMap(false); return;
     case 'venue': map?.flyTo({ center: [+b.dataset.lon!, +b.dataset.lat!], zoom: 16.5, duration: 800 }); return;
     case 'share': await share(); return;
@@ -681,13 +738,33 @@ panel.addEventListener('input', (e) => {
     S.query = el.value;
     const ul = el.parentElement!.querySelector('.sug')!;
     ul.innerHTML = suggestions(Number(el.dataset.id));
+    clearTimeout(sayTimer);
+    if (fold(S.query).length >= 2) sayTimer = setTimeout(() => say(t().sugCount(ul.children.length)), 700);
   }
 });
+let sayTimer = 0;
 panel.addEventListener('change', (e) => { if ((e.target as HTMLElement).classList.contains('pname')) render(); });
 panel.addEventListener('keydown', (e) => {
   const el = e.target as HTMLInputElement;
-  if (el.type === 'search' && e.key === 'Enter') { const first = panel.querySelector<HTMLButtonElement>('.sug button'); first?.click(); }
-  if (e.key === 'Escape') { S.editing = null; render(); }
+  if (el.type === 'search' && e.key === 'Enter') { const first = panel.querySelector<HTMLButtonElement>('.sug button'); first?.click(); return; }
+  if (e.key === 'Escape' && S.editing != null) { focusAfter = `.ploc[data-id="${S.editing}"]`; S.editing = null; render(); return; }
+  // up and down move through the search matches (starting from the search field) and through the result cards
+  const list = el.closest('.picker') ? [panel.querySelector<HTMLElement>('.picker input')!, ...panel.querySelectorAll<HTMLElement>('.sug button')]
+    : el.classList.contains('card') ? [...panel.querySelectorAll<HTMLElement>('.card')] : null;
+  const keys = el.type === 'search' ? ['ArrowDown', 'ArrowUp'] : ['ArrowDown', 'ArrowUp', 'Home', 'End']; // Home/End stay for the text field
+  if (!list || !keys.includes(e.key)) return;
+  const i = list.indexOf(el);
+  if (i < 0) return;
+  const j = e.key === 'Home' ? 0 : e.key === 'End' ? list.length - 1 : Math.min(list.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)));
+  e.preventDefault();
+  list[j].focus();
+});
+// Escape also ends "tap the map"
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || S.picking == null) return;
+  const id = S.picking;
+  stopPicking(); render();
+  panel.querySelector<HTMLElement>(`[data-act="tap"][data-id="${id}"]`)?.focus();
 });
 
 /** The page address without ?lang, plus de/ for German link previews, plus the group. */

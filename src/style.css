@@ -58,22 +58,25 @@ button:focus-visible, a:focus-visible, input:focus-visible, [tabindex]:focus-vis
 .avatar { width: 36px; height: 36px; border-radius: 50%; background: var(--c); color: #fff; display: grid; place-items: center; font-weight: 800; flex: none; font-size: 15px; box-shadow: 0 2px 6px rgba(0,0,0,.12); }
 .pinfo { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .pname { border: 0; background: transparent; font-weight: 700; font-size: 15px; padding: 2px 0; outline: none; width: 100%; }
+.pname:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; border-radius: 4px; }
 .pname:focus { text-decoration: underline; text-decoration-color: var(--c); text-underline-offset: 3px; }
 .ploc { text-align: left; font-size: 13px; color: var(--ink2); padding: 3px 0; min-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ploc.empty { color: var(--c); font-weight: 700; }
 .ploc:hover { color: var(--ink); }
 .x { width: 30px; height: 30px; border-radius: 50%; color: var(--muted); font-size: 20px; line-height: 1; flex: none; }
 .x:hover { background: #fff; color: var(--ink); }
-.add { margin-top: 10px; width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; border-radius: 14px; border: 1.5px dashed #cfd4e0; color: var(--ink2); font-weight: 650; font-size: 14px; transition: border-color .2s, color .2s; }
+.add { margin-top: 10px; width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; border-radius: 14px; border: 1.5px dashed #8c95aa; color: var(--ink2); font-weight: 650; font-size: 14px; transition: border-color .2s, color .2s; }
 .add span { font-size: 18px; line-height: 1; }
 .add:hover { border-color: var(--ink); color: var(--ink); }
 
 .picker { padding: 0 12px 12px; }
 .picker input { width: 100%; border: 1.5px solid var(--line); border-radius: 12px; padding: 11px 12px; font-size: 15px; outline: none; background: #fff; }
 .picker input:focus { border-color: var(--c); }
+.picker input:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 25%, transparent); }
 .sug { list-style: none; margin: 6px 0 0; padding: 4px; border: 1px solid var(--line); border-radius: 12px; }
 .sug button { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 9px; text-align: left; font-size: 14px; }
-.sug button:hover, .sug button:focus { background: var(--soft); outline: none; }
+.sug button:hover, .sug button:focus { background: var(--soft); }
+.sug button:focus-visible { outline: 2px solid #2563eb; outline-offset: -2px; }
 .pick-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .pick-actions button { font-size: 13px; font-weight: 600; padding: 8px 11px; border-radius: 10px; background: var(--soft); }
 .pick-actions button:hover { background: #e9ecf3; }
@@ -213,3 +216,7 @@ body.nomap #panel { left: 50%; transform: translateX(-50%); width: min(560px, ca
 .reach { display: flex; align-items: flex-start; gap: 8px; margin: 12px 2px 0; font-size: 12.5px; line-height: 1.4; color: var(--ink2); }
 .reach .swatch { flex: none; width: 14px; height: 14px; margin-top: 1px; border-radius: 50%; background: radial-gradient(circle, rgba(11,122,85,.45), rgba(124,207,168,.25)); }
 .why.over::before { content: none; }
+.why.plain::before { content: '• '; color: var(--muted); }
+/* hidden on screen, read by screen readers */
+.sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.card:focus-visible { outline-offset: 3px; }
