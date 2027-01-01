@@ -2,6 +2,17 @@
 
 Newest first. Each nightly run adds one entry: date, what changed, what to do next, anything blocked.
 
+## 2027-01-01 (nightly: accessibility)
+
+- Keyboard: focus now stays on the control you used when the panel redraws (before, every click dropped focus to the page start). After choosing a station, cancelling or pressing Escape, focus goes back to that person's start point; after removing someone, to "Add someone". The panel comes before the map in the tab order.
+- Arrow keys: Down from the search field moves into the matches, Up/Down through them, Enter picks. Up/Down/Home/End move between the result cards. Escape closes the search and also ends "tap the map".
+- Screen readers: labels for the search field ("Starting point of Anna: search…"), start point buttons, remove buttons, open-map links, walk chips and the day, time, limit and place groups; names read next to the coloured initials on cards; decorative symbols hidden. A polite live region announces the fairest spot when it changes and the number of search matches. EN and DE.
+- Focus states: clear outline on search matches, the name field and the search field. Contrast checked for all text and badge colours (all at least 4.5 : 1); the dashed "Add someone" border raised to 3 : 1.
+- Bug fixed along the way: every redraw (time, limit, card, data arriving) scrolled the panel back to the top, and on phones the jump to the results after the example was lost. The panel now keeps its scroll position, and "tap the map"/search no longer shift the whole panel up.
+- Small things from the last runs done: the map credit and the footer line are now German in German ("Fahrplan © MVV"); "only N min more" lines use a neutral dot instead of ✓.
+- Tested with Playwright on synthetic data: keyboard-only flow on desktop 1280 × 820 (example, cards, add a person by search, Escape, remove, language), iPhone 13 tap flow (example → results → second card → search → share → time). Actions run green and deployed.
+- Next: backlog item 8 (performance: lazy-load MapLibre, first load under 400 kB gzip; now about 318 kB JS + 14 kB CSS gzip, most of it MapLibre).
+
 ## 2026-12-31 (nightly: why this spot, reach layer)
 
 - Each result card now has a short "why" line, comparing the three suggestions: "Shortest longest trip · most even trips · least travel in total" (whichever apply), or for the others "Longest trip only 3 min more than at no. 1". Over the limit it names who would travel too long ("Ben would travel 6 min longer than your limit"). English and German. The fairness rule and ranking are unchanged.
