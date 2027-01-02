@@ -2,6 +2,14 @@
 
 Newest first. Each nightly run adds one entry: date, what changed, what to do next, anything blocked.
 
+## 2027-01-02 (nightly: performance)
+
+- MapLibre and its styles now load as a separate chunk (`src/maplib.ts`), started right after the panel is drawn. What the browser needs before the panel shows dropped from about 318 kB JS + 14 kB CSS gzip to about 16 kB JS + 4 kB CSS. The map chunk (about 308 kB JS + 10 kB CSS gzip) and the map worker follow in parallel with the timetable data.
+- While the map loads its area shows a calm grey background. "Tap the map" works even if pressed before the map is ready. If the map chunk can't load or WebGL is missing, the app runs without a map as before (checked by blocking the chunk in Playwright).
+- Our style tweaks for MapLibre popups and controls now sit under `#map` so they still win over MapLibre's CSS, which arrives later.
+- Tested with Playwright on synthetic data, desktop 1280 × 820 and iPhone 13 (example → cards → second card → Share): map, routes, line badges, reach glow and credit unchanged, no console errors. Tests and tsc pass. Actions run green and deployed.
+- Next: backlog item 10 (main line for each person's trip).
+
 ## 2027-01-01 (nightly: accessibility)
 
 - Keyboard: focus now stays on the control you used when the panel redraws (before, every click dropped focus to the page start). After choosing a station, cancelling or pressing Escape, focus goes back to that person's start point; after removing someone, to "Add someone". The panel comes before the map in the tab order.
