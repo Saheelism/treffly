@@ -18,7 +18,7 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #eef0f5; }
 button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
 input { font: inherit; color: inherit; }
-#map { position: fixed; inset: 0; }
+#map { position: fixed; inset: 0; background: #eef0f3; }
 body.picking #map { cursor: crosshair; }
 body.picking .maplibregl-canvas { cursor: crosshair; }
 
@@ -142,7 +142,7 @@ footer { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; jus
 .meet { width: 26px; height: 26px; border-radius: 50%; background: var(--ink); border: 4px solid #fff; box-shadow: 0 4px 14px rgba(0,0,0,.3); position: relative; }
 .meet span { position: absolute; inset: -14px; border-radius: 50%; border: 3px solid var(--ink); opacity: 0; animation: pulse 2s ease-out infinite; }
 @keyframes pulse { 0% { transform: scale(.4); opacity: .7; } 100% { transform: scale(1.3); opacity: 0; } }
-.maplibregl-popup-content { border-radius: 10px; padding: 8px 12px; font-family: inherit; box-shadow: var(--shadow); }
+#map .maplibregl-popup-content { border-radius: 10px; padding: 8px 12px; font-family: inherit; box-shadow: var(--shadow); }
 
 /* toast & dialog */
 #toast { position: fixed; z-index: 20; left: 50%; bottom: 28px; transform: translate(-50%, 20px); background: var(--ink); color: #fff; padding: 12px 18px; border-radius: 14px; font-size: 14px; font-weight: 600; opacity: 0; pointer-events: none; transition: all .25s; max-width: calc(100vw - 32px); text-align: center; box-shadow: var(--shadow); }
@@ -176,7 +176,7 @@ dialog a { color: var(--ink); }
   .pick-actions button { padding: 10px 12px; font-size: 14px; }
   .sug button { padding: 12px 10px; }
   .venues li > button { padding: 12px 4px; }
-  .maplibregl-ctrl-top-right .maplibregl-ctrl { margin: 8px 8px 0 0; }
+  #map .maplibregl-ctrl-top-right .maplibregl-ctrl { margin: 8px 8px 0 0; }
   #toast { bottom: auto; top: 14px; transform: translate(-50%, -20px); }
   #toast.show { transform: translate(-50%, 0); }
 }

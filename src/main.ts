@@ -1,6 +1,4 @@
-import * as maplibregl from 'maplibre-gl';
-import 'maplibre-gl/dist/maplibre-gl.css';
-import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
+import type * as ML from 'maplibre-gl';
 import './style.css';
 import { Planner, type Feed, type Network, type Access, type Person, type Place, type Result, distM } from './fair';
 import { encodeName, parsePeople } from './share';
@@ -81,27 +79,14 @@ function addPerson(name?: string, place: Place | null = null, label = '') {
 }
 
 // ---------- map ----------
-maplibregl.setWorkerUrl(workerUrl);
+// MapLibre is most of the app's size, so it is loaded after the panel is on screen (see initMap at boot).
+let maplibregl: typeof ML;
+let map: ML.Map | null = null;
 // Without WebGL2 (old phones, some locked-down browsers) MapLibre throws. The app then runs without a map.
-function createMap() {
-  try {
-    const m = new maplibregl.Map({
-      container: 'map',
-      style: 'https://tiles.openfreemap.org/styles/positron',
-      center: [11.575, 48.137],
-      zoom: 11.3,
-      attributionControl: false,
-    });
-    m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
-    return m;
-  } catch {
-    document.body.classList.add('nomap');
-    return null;
-  }
-}
-const map = createMap();
+let mapFailed = false;
+let mapReady = false;
 // The map credit follows the language; it is swapped when the language changes.
-let credit: maplibregl.AttributionControl | null = null;
+let credit: ML.AttributionControl | null = null;
 function setMapCredit() {
   if (!map) return;
   if (credit) map.removeControl(credit);
@@ -109,60 +94,79 @@ function setMapCredit() {
   map.addControl(credit, 'bottom-right');
   document.getElementById('map')!.setAttribute('aria-label', t().mapLabel);
 }
-setMapCredit();
-let mapReady = false;
 // If the background map can't be loaded, use a plain one so that pins and routes still appear.
-const PLAIN_STYLE: maplibregl.StyleSpecification = { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#eef0f5' } }] };
+const PLAIN_STYLE: ML.StyleSpecification = { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#eef0f5' } }] };
 let plain = false;
 function usePlainMap() {
   if (mapReady || plain) return;
   plain = true;
   map?.setStyle(PLAIN_STYLE);
 }
-map?.on('error', usePlainMap);
-setTimeout(usePlainMap, 15000);
-const personMarkers = new Map<number, maplibregl.Marker>();
-let meetMarker: maplibregl.Marker | null = null;
+const personMarkers = new Map<number, ML.Marker>();
+let meetMarker: ML.Marker | null = null;
 
-map?.once('style.load', () => {
-  mapReady = true;
-  map.addSource('links', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-  // walking: dotted line in the person's colour
-  map.addLayer({ id: 'walk', type: 'line', source: 'links', filter: ['==', ['get', 'k'], 'walk'], paint: { 'line-color': ['get', 'c'], 'line-width': 4, 'line-dasharray': [0.1, 1.8] }, layout: { 'line-cap': 'round', 'line-join': 'round' } });
-  // rides: line colour with a white casing, like a transit map
-  map.addLayer({ id: 'ride-casing', type: 'line', source: 'links', filter: ['==', ['get', 'k'], 'ride'], paint: { 'line-color': '#ffffff', 'line-width': 9 }, layout: { 'line-cap': 'round', 'line-join': 'round' } });
-  map.addLayer({ id: 'links', type: 'line', source: 'links', filter: ['==', ['get', 'k'], 'ride'], paint: { 'line-color': ['get', 'c'], 'line-width': 5.5 }, layout: { 'line-cap': 'round', 'line-join': 'round' } });
-  map.addLayer({ id: 'stops', type: 'circle', source: 'links', filter: ['==', ['get', 'k'], 'stop'], paint: { 'circle-radius': 5, 'circle-color': '#ffffff', 'circle-stroke-color': ['get', 'c'], 'circle-stroke-width': 3 } });
-  map.addSource('venues', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-  map.addLayer({ id: 'venues', type: 'circle', source: 'venues', paint: { 'circle-radius': 6, 'circle-color': '#1f2a44', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
-  // labels need the font files of the background map
-  if (map.getStyle().glyphs) map.addLayer({ id: 'venue-labels', type: 'symbol', source: 'venues', minzoom: 14.5, layout: { 'text-field': ['get', 'n'], 'text-size': 12, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-font': ['Noto Sans Regular'] }, paint: { 'text-color': '#1f2a44', 'text-halo-color': '#fff', 'text-halo-width': 1.5 } });
-  map.addSource('stations', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-  map.addLayer({ id: 'stations', type: 'circle', source: 'stations', minzoom: 12, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2, 15, 4], 'circle-color': '#9aa4b8' } }, 'walk');
-  // soft green glow around every station the whole group reaches within the limit (r = longest trip / limit)
-  map.addSource('reach', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-  map.addLayer({ id: 'reach', type: 'circle', source: 'reach', paint: {
-    'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 10, 7, 16, 440], // about 700 m around the station
-    'circle-color': ['interpolate', ['linear'], ['get', 'r'], 0.5, '#0b7a55', 1, '#7ccfa8'],
-    'circle-opacity': 0.3,
-    'circle-blur': 0.75,
-  } }, 'stations');
-  drawStations();
-  drawMap(true);
-});
-map?.on('click', (e) => {
-  if (S.picking == null || !S.planner) return;
-  const p = S.people.find((x) => x.id === S.picking);
-  stopPicking();
-  if (!p) return;
-  setPin(p, e.lngLat.lat, e.lngLat.lng);
-});
-map?.on('click', 'venues', (e) => {
-  const f = e.features?.[0];
-  if (f) new maplibregl.Popup({ offset: 10, closeButton: false }).setLngLat((f.geometry as any).coordinates).setHTML(`<strong>${esc(String(f.properties!.n))}</strong>`).addTo(map);
-});
-map?.on('mouseenter', 'venues', () => (map.getCanvas().style.cursor = 'pointer'));
-map?.on('mouseleave', 'venues', () => (map.getCanvas().style.cursor = ''));
+async function initMap() {
+  let m: ML.Map;
+  try {
+    ({ maplibregl } = await import('./maplib'));
+    m = new maplibregl.Map({
+      container: 'map',
+      style: 'https://tiles.openfreemap.org/styles/positron',
+      center: [11.575, 48.137],
+      zoom: 11.3,
+      attributionControl: false,
+    });
+  } catch {
+    mapFailed = true;
+    document.body.classList.add('nomap');
+    render();
+    return;
+  }
+  map = m;
+  m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+  setMapCredit();
+  m.on('error', usePlainMap);
+  setTimeout(usePlainMap, 15000);
+  m.once('style.load', () => {
+    mapReady = true;
+    m.addSource('links', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    // walking: dotted line in the person's colour
+    m.addLayer({ id: 'walk', type: 'line', source: 'links', filter: ['==', ['get', 'k'], 'walk'], paint: { 'line-color': ['get', 'c'], 'line-width': 4, 'line-dasharray': [0.1, 1.8] }, layout: { 'line-cap': 'round', 'line-join': 'round' } });
+    // rides: line colour with a white casing, like a transit map
+    m.addLayer({ id: 'ride-casing', type: 'line', source: 'links', filter: ['==', ['get', 'k'], 'ride'], paint: { 'line-color': '#ffffff', 'line-width': 9 }, layout: { 'line-cap': 'round', 'line-join': 'round' } });
+    m.addLayer({ id: 'links', type: 'line', source: 'links', filter: ['==', ['get', 'k'], 'ride'], paint: { 'line-color': ['get', 'c'], 'line-width': 5.5 }, layout: { 'line-cap': 'round', 'line-join': 'round' } });
+    m.addLayer({ id: 'stops', type: 'circle', source: 'links', filter: ['==', ['get', 'k'], 'stop'], paint: { 'circle-radius': 5, 'circle-color': '#ffffff', 'circle-stroke-color': ['get', 'c'], 'circle-stroke-width': 3 } });
+    m.addSource('venues', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    m.addLayer({ id: 'venues', type: 'circle', source: 'venues', paint: { 'circle-radius': 6, 'circle-color': '#1f2a44', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
+    // labels need the font files of the background map
+    if (m.getStyle().glyphs) m.addLayer({ id: 'venue-labels', type: 'symbol', source: 'venues', minzoom: 14.5, layout: { 'text-field': ['get', 'n'], 'text-size': 12, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-font': ['Noto Sans Regular'] }, paint: { 'text-color': '#1f2a44', 'text-halo-color': '#fff', 'text-halo-width': 1.5 } });
+    m.addSource('stations', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    m.addLayer({ id: 'stations', type: 'circle', source: 'stations', minzoom: 12, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2, 15, 4], 'circle-color': '#9aa4b8' } }, 'walk');
+    // soft green glow around every station the whole group reaches within the limit (r = longest trip / limit)
+    m.addSource('reach', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    m.addLayer({ id: 'reach', type: 'circle', source: 'reach', paint: {
+      'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 10, 7, 16, 440], // about 700 m around the station
+      'circle-color': ['interpolate', ['linear'], ['get', 'r'], 0.5, '#0b7a55', 1, '#7ccfa8'],
+      'circle-opacity': 0.3,
+      'circle-blur': 0.75,
+    } }, 'stations');
+    drawStations();
+    drawMap(true);
+  });
+  m.on('click', (e) => {
+    if (S.picking == null || !S.planner) return;
+    const p = S.people.find((x) => x.id === S.picking);
+    stopPicking();
+    if (!p) return;
+    setPin(p, e.lngLat.lat, e.lngLat.lng);
+  });
+  m.on('click', 'venues', (e) => {
+    const f = e.features?.[0];
+    if (f) new maplibregl.Popup({ offset: 10, closeButton: false }).setLngLat((f.geometry as any).coordinates).setHTML(`<strong>${esc(String(f.properties!.n))}</strong>`).addTo(m);
+  });
+  m.on('mouseenter', 'venues', () => (m.getCanvas().style.cursor = 'pointer'));
+  m.on('mouseleave', 'venues', () => (m.getCanvas().style.cursor = ''));
+}
 
 function startPicking(id: number) {
   S.picking = id;
@@ -212,7 +216,7 @@ function setPin(p: Person, lat: number, lon: number) {
 
 function drawStations() {
   if (!map || !mapReady || !S.net) return;
-  (map.getSource('stations') as maplibregl.GeoJSONSource).setData({ type: 'FeatureCollection', features: S.net.stations.map((s) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [s.lon, s.lat] } })) });
+  (map.getSource('stations') as ML.GeoJSONSource).setData({ type: 'FeatureCollection', features: S.net.stations.map((s) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [s.lon, s.lat] } })) });
 }
 
 function drawMap(fit = false) {
@@ -252,10 +256,10 @@ function drawMap(fit = false) {
     drawRoutes(r.idx, feats);
   } else if (meetMarker) { meetMarker.remove(); meetMarker = null; }
   if (!r) clearLineBadges();
-  (map.getSource('links') as maplibregl.GeoJSONSource).setData({ type: 'FeatureCollection', features: feats });
+  (map.getSource('links') as ML.GeoJSONSource).setData({ type: 'FeatureCollection', features: feats });
   // venues
   const vs = r ? currentVenues(r.idx) : [];
-  (map.getSource('venues') as maplibregl.GeoJSONSource).setData({ type: 'FeatureCollection', features: vs.map((v) => ({ type: 'Feature', properties: { n: v[0] }, geometry: { type: 'Point', coordinates: [v[3], v[2]] } })) });
+  (map.getSource('venues') as ML.GeoJSONSource).setData({ type: 'FeatureCollection', features: vs.map((v) => ({ type: 'Feature', properties: { n: v[0] }, geometry: { type: 'Point', coordinates: [v[3], v[2]] } })) });
   drawReach();
   if (fit) fitView();
 }
@@ -264,7 +268,7 @@ function drawReach() {
   if (!map || !mapReady || !S.net) return;
   const st = S.net.stations;
   const feats = S.results.length && S.reach ? [...S.reach].flatMap((v, i) => (v <= S.cap + 0.49 ? [{ type: 'Feature' as const, properties: { r: v / S.cap }, geometry: { type: 'Point' as const, coordinates: [st[i].lon, st[i].lat] } }] : [])) : [];
-  (map.getSource('reach') as maplibregl.GeoJSONSource).setData({ type: 'FeatureCollection', features: feats });
+  (map.getSource('reach') as ML.GeoJSONSource).setData({ type: 'FeatureCollection', features: feats });
 }
 
 // ---------- routes (lines each person takes) ----------
@@ -273,7 +277,7 @@ interface Geo { nodes: [number, number, string][]; routes: [string, string, stri
 let geo: Geo | null = null;
 let geoLoading = false;
 const pathCache = new Map<string, Leg[][] | 'loading'>();
-let lineBadges: maplibregl.Marker[] = [];
+let lineBadges: ML.Marker[] = [];
 
 function clearLineBadges() { lineBadges.forEach((m) => m.remove()); lineBadges = []; }
 
@@ -498,7 +502,7 @@ function render() {
       </div>
     </header>
     <div class="scroll">
-      ${map ? '' : `<p class="warn">${T.noMap}</p>`}
+      ${mapFailed ? `<p class="warn">${T.noMap}</p>` : ''}
       <section>
         <h2>${T.who}</h2>
         <ul class="people">${S.people.map(personRow).join('')}</ul>
@@ -566,7 +570,7 @@ function pickerHtml(p: Person) {
     <ul class="sug" id="sug-${p.id}">${suggestions(p.id)}</ul>
     <div class="pick-actions">
       <button data-act="geo" data-id="${p.id}"><span aria-hidden="true">◎</span> ${T.myLocation}</button>
-      ${map ? `<button data-act="tap" data-id="${p.id}"><span aria-hidden="true">⌖</span> ${T.pickMap}</button>` : ''}
+      ${!mapFailed ? `<button data-act="tap" data-id="${p.id}"><span aria-hidden="true">⌖</span> ${T.pickMap}</button>` : ''}
       <button class="link" data-act="cancel">${T.cancel}</button>
     </div>
   </div>`;
@@ -594,7 +598,7 @@ function resultsHtml() {
         <div class="csum">${x.withinCap ? `<b>${T.everyone(x.max)}</b>` : `${T.longest} <b>${T.minutes(x.max)}</b>`} · ${T.gap} ${T.minutes(x.spread)}</div>
       </button>`).join('')}
     </div>
-    ${map && reachCount() ? `<p class="reach"><span class="swatch" aria-hidden="true"></span>${T.reach(reachCount(), S.cap)}</p>` : ''}
+    ${!mapFailed && reachCount() ? `<p class="reach"><span class="swatch" aria-hidden="true"></span>${T.reach(reachCount(), S.cap)}</p>` : ''}
     <h2 class="places-h">${T.places} <span class="muted">· ${esc(st[sel.idx].name)}</span></h2>
     <div class="chips" role="group" aria-label="${T.places}">${(['cafe', 'bar', 'food'] as VType[]).map((v) => `<button data-act="vtype" data-v="${v}" class="${S.vtype === v ? 'on' : ''}" aria-pressed="${S.vtype === v}">${T[v]}</button>`).join('')}</div>
     ${vs.length ? `<ul class="venues">${vs.map((v) => `<li><button data-act="venue" data-lat="${v[2]}" data-lon="${v[3]}"><span class="vn">${esc(v[0])}</span><span class="vd">${v[5] ? `<i>${esc(v[5].split(';')[0].replace(/_/g, ' '))}</i> · ` : ''}${v[4]} m</span></button><a href="https://www.openstreetmap.org/?mlat=${v[2]}&mlon=${v[3]}#map=19/${v[2]}/${v[3]}" target="_blank" rel="noopener" aria-label="${T.openMap}: ${esc(v[0])}">↗</a></li>`).join('')}</ul>` : `<p class="muted">${S.venues ? T.noPlaces : '…'}</p>`}
@@ -809,6 +813,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 // ?lang=de from a German share link has been read by detectLang; drop it so the address stays clean.
 if (location.search) history.replaceState(null, '', location.pathname + location.hash);
 render();
+initMap();
 (async () => {
   try {
     const res = await fetch(`${BASE}data/network.json`);
